@@ -5,7 +5,10 @@ import { loadConfig } from '../config.js';
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
   // POST /api/auth/login
   fastify.post('/login', async (request, reply) => {
-    const { password } = request.body as { password: string };
+    const { password } = (request.body ?? {}) as { password?: string };
+    if (typeof password !== 'string' || !password) {
+      return reply.status(400).send({ ok: false, error: 'password is required', code: 'BAD_REQUEST' });
+    }
     const config = loadConfig();
 
     if (!config.passwordHash) {

@@ -11,6 +11,11 @@ export const DEFAULT_SEARCH_ENGINES: SearchEngine[] = [
   { id: 'bing', name: 'Bing', url: 'https://www.bing.com/search?q={query}', icon: 'bing', isActive: true },
   { id: 'duckduckgo', name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q={query}', icon: 'duckduckgo', isActive: true },
   { id: 'github', name: 'GitHub', url: 'https://github.com/search?q={query}', icon: 'github', isActive: true },
+  // Kept in sync with the Worker's runtime v5 seed so both backends expose the
+  // same engine set. Opt-in engines are inactive unless the user enables them.
+  { id: 'yahoo', name: 'Yahoo', url: 'https://search.yahoo.com/search?p={query}', icon: 'yahoo', isActive: false },
+  { id: 'yandex', name: 'Yandex', url: 'https://yandex.com/search/?text={query}', icon: 'yandex', isActive: false },
+  { id: 'baidu', name: 'Baidu', url: 'https://www.baidu.com/s?wd={query}', icon: 'baidu', isActive: false },
 ];
 
 function getStorePath(): string {
@@ -431,6 +436,7 @@ function parseImport(raw: unknown): { categories: Category[]; bookmarks: Bookmar
     cardSize: sIn.cardSize === 'xs' || sIn.cardSize === 'sm' || sIn.cardSize === 'md' || sIn.cardSize === 'lg' ? sIn.cardSize : 'md',
     siteName: typeof sIn.siteName === 'string' ? sIn.siteName : 'zyes',
     siteLogo: typeof sIn.siteLogo === 'string' ? sIn.siteLogo : '',
+    defaultEngine: typeof sIn.defaultEngine === 'string' && sIn.defaultEngine.trim() ? sIn.defaultEngine.slice(0, 64).trim() : 'google',
     clickBadge: typeof sIn.clickBadge === 'boolean' ? sIn.clickBadge : true,
   };
 
@@ -510,6 +516,13 @@ export function importHtmlData(
 
   // Helper: build a Bookmark from a parsed entry at a given categoryId/sortOrder.
   const now = () => new Date().toISOString();
+  const safeDate = (seconds: number | undefined): string => {
+    if (!seconds || !Number.isFinite(seconds)) return now();
+    const ms = seconds * 1000;
+    // new Date(ms).toISOString() throws RangeError outside ±8.64e15 ms.
+    if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) return now();
+    try { return new Date(ms).toISOString(); } catch { return now(); }
+  };
   const toBookmark = (b: { title: string; url: string; addDate?: number }, categoryId: string, sortOrder: number): Bookmark => ({
     id: nanoid(10),
     categoryId,
@@ -520,8 +533,8 @@ export function importHtmlData(
     openTarget: 'new',
     displayMode: 'compact',
     sortOrder,
-    createdAt: b.addDate ? new Date(b.addDate * 1000).toISOString() : now(),
-    updatedAt: b.addDate ? new Date(b.addDate * 1000).toISOString() : now(),
+    createdAt: safeDate(b.addDate),
+    updatedAt: safeDate(b.addDate),
   });
 
   // Safety backup before any mutation (both modes — merge can also go wrong,

@@ -25,6 +25,10 @@ export async function bookmarkRoutes(fastify: FastifyInstance): Promise<void> {
       displayMode?: 'compact' | 'detail';
     };
 
+    if (typeof title !== 'string' || !title.trim()) {
+      return reply.status(400).send({ ok: false, error: 'title is required', code: 'BAD_REQUEST' });
+    }
+
     // Validate URL
     try {
       const parsedUrl = new URL(url);

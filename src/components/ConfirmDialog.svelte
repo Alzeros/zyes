@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
+  import { trapFocus } from '../lib/utils';
 
   let {
     lang,
@@ -35,8 +36,8 @@
   });
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} aria-label={t('about.close')} tabindex="-1"></button>
   <div class="relative w-full max-w-sm bg-surface/95 dark:bg-surface-dark/95 backdrop-blur-2xl rounded-3xl border border-border/80 dark:border-border-dark/80 p-6 sm:p-7 shadow-2xl shadow-black/10 dark:shadow-black/40 anim-pop">
     <div class="w-10 h-10 rounded-2xl bg-danger/10 text-danger flex items-center justify-center mb-4 text-lg">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

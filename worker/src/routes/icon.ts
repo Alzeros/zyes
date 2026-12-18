@@ -19,6 +19,16 @@ import { tokenFromRequest, verifyQueryToken } from '../auth';
 // Cache API keys must be valid absolute URLs, so use a synthetic internal host.
 const CACHE_HOST = 'https://zyes.internal/icon';
 const CACHE_TTL = 30 * 24 * 60 * 60; // 30 days, in seconds (max-age header)
+// Guard the server-side favicon fetch against SSRF: only public http(s) hosts.
+function isBlockedIconHost(rawHost: string): boolean {
+  const h = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h === '::1') return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  if (/^f[cd]00:/i.test(h) || /^fe80:/i.test(h)) return true;
+  return false;
+}
+
 
 // Upstream sources by id. The auto chain walks them in this order (the site's
 // own /favicon.ico last: no third-party dependency, but often low-res). The
@@ -49,13 +59,19 @@ export function iconRoutes(): Hono<{ Bindings: Env }> {
     const target = c.req.query('url');
     if (!target) return c.json({ ok: false, error: 'Missing url', code: 'BAD_REQUEST' }, 400);
 
-    let host: string;
+    let parsed: URL;
     try {
-      host = new URL(target).hostname;
+      parsed = new URL(target);
     } catch {
       return c.json({ ok: false, error: 'Invalid url', code: 'BAD_REQUEST' }, 400);
     }
-    if (!host) return c.json({ ok: false, error: 'Invalid url', code: 'BAD_REQUEST' }, 400);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return c.json({ ok: false, error: 'Only http(s) URLs allowed', code: 'BAD_REQUEST' }, 400);
+    }
+    const host = parsed.hostname;
+    if (!host || isBlockedIconHost(host)) {
+      return c.json({ ok: false, error: 'Private or invalid URL host', code: 'BAD_REQUEST' }, 400);
+    }
 
     // Pinned source (?s=<id>): fetch ONLY that upstream; unknown/absent id
     // walks the auto chain. Pinned lookups cache under their own key so

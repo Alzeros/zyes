@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Bookmark, Category } from '../lib/types';
-  import { isValidUrl, parseIcon, parseCategoryIcon } from '../lib/utils';
+  import { isValidUrl, parseIcon, parseCategoryIcon, trapFocus } from '../lib/utils';
   import { ensureIcon, getIconBlobUrl } from '../lib/iconCache.svelte';
   import { t } from '../lib/i18n';
   import IconView from './IconView.svelte';
@@ -97,11 +97,11 @@
   });
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="bookmark-modal-title" tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} aria-label={t('about.close')} tabindex="-1"></button>
   <div class="relative w-full max-w-md bg-surface dark:bg-surface-dark rounded-3xl border border-border/80 dark:border-border-dark/80 p-6 shadow-2xl anim-pop max-h-[90vh] overflow-y-auto thin-scroll">
     <div class="flex items-center justify-between mb-5">
-      <h2 class="text-lg font-bold text-text dark:text-text-dark">
+      <h2 id="bookmark-modal-title" class="text-lg font-bold text-text dark:text-text-dark">
         {isEdit ? t('modal.editBookmark') : t('modal.addBookmark')}
       </h2>
       <button

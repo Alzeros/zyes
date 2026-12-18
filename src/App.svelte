@@ -163,6 +163,10 @@
         await api.put('/api/bookmarks/reassign', { items: reassign });
       } catch (err) {
         console.error('Reassign failed for group', groupId, err);
+        window.alert('保存排序失败，请重试 / Failed to save order, please retry');
+        // Keep edit mode + staged reorders so the user can retry. Never mark
+        // server state as saved when the write failed.
+        return;
       }
       // Apply locally so the order/ownership sticks without a refetch.
       const patchById = new Map(reassign.map((r) => [r.id, r]));
@@ -236,6 +240,10 @@
     try {
       const updated = await api.put<SearchEngine[]>("/api/search/engines", { engines, defaultEngine });
       searchEngines = updated;
+      // The engine PUT owns defaultEngine; persist the new value locally so the
+      // current session (and the next page load) uses it without a refetch.
+      viewSettings = { ...viewSettings, defaultEngine };
+      persistSettings(viewSettings);
       return true;
     } catch (err) {
       console.error("Failed to save search engines:", err);
@@ -278,6 +286,9 @@
   async function handleLogin(event: CustomEvent<string>) {
     setToken(event.detail);
     authenticated = true;
+    // Claim the initial fetch here so the $effect below doesn't fire a second,
+    // concurrent fetchData() on first login.
+    didInitialFetch = true;
     await fetchData();
   }
 
@@ -390,6 +401,9 @@
     // Refresh all data from the server so categories/bookmarks/settings match
     // the freshly-imported state (local state is fully replaced server-side).
     await fetchData();
+    // Import is REPLACE: old category ids no longer exist. Clear the selection
+    // or the grid would filter everything out and look empty.
+    activeCategoryId = 'all';
     // result.settings is the imported settings; fetchData already pulled the
     // canonical version, but apply immediately for snappy feedback.
     viewSettings = { ...viewSettings, ...result.settings };
@@ -424,6 +438,7 @@
     const html = await file.text();
     const result = await api.post<{ settings: ViewSettings }>('/api/data/import-html', { html, mode });
     await fetchData();
+    activeCategoryId = 'all';
     viewSettings = { ...viewSettings, ...result.settings };
     persistSettings(viewSettings);
   }

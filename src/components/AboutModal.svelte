@@ -2,7 +2,7 @@
   import { t } from '../lib/i18n';
   import { APP_VERSION } from '../lib/version';
   import Icon from '@iconify/svelte';
-  import { parseIcon } from '../lib/utils';
+  import { parseIcon, trapFocus } from '../lib/utils';
 
   let {
     lang,
@@ -31,8 +31,8 @@
   });
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="about-title" tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} aria-label={t('about.close')} tabindex="-1"></button>
   <div class="relative w-full max-w-sm bg-surface dark:bg-surface-dark rounded-3xl border border-border/80 dark:border-border-dark/80 p-7 shadow-2xl text-center anim-pop">
     {#if logoSrc.kind === 'none'}
       <!-- Default brand mark: matches Header/main brand styling (neutral tone, sharp miter Z) -->
@@ -42,17 +42,17 @@
         </svg>
       </div>
 
-      <h2 class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
+      <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
     {:else if logoSrc.kind === 'iconify'}
       <div class="mx-auto mb-4 w-14 h-14 rounded-2xl bg-text/5 dark:bg-text-dark/10 border border-border/60 dark:border-border-dark/60 flex items-center justify-center text-text dark:text-text-dark shadow-xs">
         <Icon icon={logoSrc.name} width={32} height={32} class="shrink-0" inline />
       </div>
-      <h2 class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
+      <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
     {:else}
       <div class="mx-auto mb-4 flex items-center justify-center" style="height:56px">
         <img src={logoSrc.url} alt="" class="shrink-0 object-contain w-auto max-h-14 rounded-xl" />
       </div>
-      <h2 class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
+      <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
     {/if}
     <p class="text-sm text-text-secondary dark:text-text-secondary-dark mb-5 leading-relaxed">
       {t('about.tagline')}

@@ -8,6 +8,12 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f8" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117" />
     <title>zyes</title>
+    <!-- Apply the saved dark class before first paint to avoid a light flash. -->
+    <script>
+      try {
+        if (localStorage.getItem('zyes_dark') === 'true') document.documentElement.classList.add('dark');
+      } catch {}
+    </script>
     <!-- Favicon matches the in-app Z wordmark (sharp miter Z) instead of a
          serif text-glyph "Z". -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='6 5 17 22'%3E%3Cpath d='M 9 8 H 22 L 10 24 H 23' stroke='%231e293b' stroke-width='3' stroke-linejoin='miter' stroke-linecap='square' fill='none'/%3E%3C/svg%3E" />

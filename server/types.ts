@@ -32,9 +32,8 @@ export interface SearchEngine {
 
 export interface ViewSettings {
   allViewMode: 'compact' | 'detail';
-  // Optional on the Node backend: it only persists allViewMode. cardSize/siteName
-  // are returned with defaults by getSettings() so the frontend gets a complete
-  // object, but aren't persisted (Worker-only feature).
+  // On the wire these are always filled in by getSettings(); the optional
+  // markers are kept for partial patches and old snapshots.
   cardSize?: 'xs' | 'sm' | 'md' | 'lg';
   siteName?: string;
   // Custom site logo: iconify name or image URL. Empty = built-in Z wordmark.

@@ -470,6 +470,9 @@ export class Db {
         .prepare(`INSERT INTO settings (key, value) VALUES ('site_logo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
         .bind(parsed.settings.siteLogo),
       this.db
+        .prepare(`INSERT INTO settings (key, value) VALUES ('default_engine', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+        .bind(parsed.settings.defaultEngine),
+      this.db
         .prepare(`INSERT INTO settings (key, value) VALUES ('click_badge', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
         .bind(parsed.settings.clickBadge === false ? '0' : '1'),
     ];

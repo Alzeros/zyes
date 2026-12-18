@@ -1,9 +1,9 @@
 // Imports an existing Node-backend data.json into the Cloudflare D1 database.
 //
 // Reads server/data/data.json (the Node deployment's store), backfills any
-// missing fields to match the D1 schema (openTarget, displayMode,
-// allViewMode), and emits a single SQL file with INSERT statements for
-// categories, bookmarks, search_engines, and settings(all_view_mode).
+// missing fields to match the D1 schema (openTarget, displayMode), and emits
+// a single SQL file with INSERT statements for categories, bookmarks,
+// search_engines and all persisted settings keys. ZYES_DATA_DIR is honoured.
 //
 //   Usage:
 //     npm run import-d1 > sql/import.sql
@@ -44,14 +44,24 @@ interface SrcEngine {
   icon: string;
   isActive?: boolean;
 }
+interface SrcSettings {
+  allViewMode?: 'compact' | 'detail';
+  cardSize?: 'xs' | 'sm' | 'md' | 'lg';
+  siteName?: string;
+  siteLogo?: string;
+  defaultEngine?: string;
+  clickBadge?: boolean;
+}
 interface SrcData {
   categories?: SrcCategory[];
   bookmarks?: SrcBookmark[];
   searchEngines?: SrcEngine[];
-  settings?: { allViewMode?: 'compact' | 'detail' };
+  settings?: SrcSettings;
 }
 
-const DATA_PATH = resolve(process.cwd(), 'server/data/data.json');
+const DATA_PATH = process.env.ZYES_DATA_DIR
+  ? resolve(process.env.ZYES_DATA_DIR, 'data.json')
+  : resolve(process.cwd(), 'server/data/data.json');
 
 function sqlStr(s: string | null | undefined): string {
   if (s === null || s === undefined) return 'NULL';
@@ -110,15 +120,25 @@ function main(): void {
     }
   }
 
-  // Global settings
-  const allViewMode =
-    data.settings?.allViewMode === 'compact' || data.settings?.allViewMode === 'detail'
-      ? data.settings.allViewMode
-      : 'detail';
-  lines.push(
-    `INSERT INTO settings (key, value) VALUES ('all_view_mode', ${sqlStr(allViewMode)}) ` +
-      `ON CONFLICT(key) DO UPDATE SET value = excluded.value;`
-  );
+  // Global settings — mirror every key the backends persist, not just the
+  // legacy all_view_mode, so a Node -> D1 migration is lossless.
+  const s = data.settings ?? {};
+  const allViewMode = s.allViewMode === 'compact' ? 'compact' : 'detail';
+  const cardSize = s.cardSize === 'xs' || s.cardSize === 'sm' || s.cardSize === 'lg' ? s.cardSize : 'md';
+  const settingsRows: [string, string][] = [
+    ['all_view_mode', allViewMode],
+    ['card_size', cardSize],
+    ['site_name', typeof s.siteName === 'string' ? s.siteName : 'zyes'],
+    ['site_logo', typeof s.siteLogo === 'string' ? s.siteLogo : ''],
+    ['default_engine', typeof s.defaultEngine === 'string' && s.defaultEngine.trim() ? s.defaultEngine : 'google'],
+    ['click_badge', s.clickBadge === false ? '0' : '1'],
+  ];
+  for (const [key, value] of settingsRows) {
+    lines.push(
+      'INSERT INTO settings (key, value) VALUES (' + sqlStr(key) + ', ' + sqlStr(value) + ') ' +
+        'ON CONFLICT(key) DO UPDATE SET value = excluded.value;'
+    );
+  }
 
   lines.push('COMMIT;');
   process.stdout.write(lines.join('\n') + '\n');

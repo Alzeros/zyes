@@ -156,13 +156,14 @@
     const total = [...m.values()].reduce((a, b) => a + b, 0) || 1;
     const all = [...m.entries()]
       .map(([cid, n]) => ({
+        key: cid ? 'cat:' + cid : '__uncategorized__',
         name: cid ? (catNameById.get(cid) ?? t('stats.uncategorized')) : t('stats.uncategorized'),
         n,
       }))
       .sort((a, b) => b.n - a.n);
     const rows = all.slice(0, 4);
     const restN = all.slice(4).reduce((s, r) => s + r.n, 0);
-    if (restN > 0) rows.push({ name: t('stats.otherCat'), n: restN });
+    if (restN > 0) rows.push({ key: '__other__', name: t('stats.otherCat'), n: restN });
     return rows.map((r) => ({ ...r, pct: Math.max(1, Math.round((r.n / total) * 100)) }));
   });
 
@@ -306,12 +307,12 @@
       <div class="rounded-2xl border border-border/80 dark:border-border-dark/80 bg-surface/40 dark:bg-surface-dark/40 p-3.5 flex flex-col shadow-2xs">
         <p class="text-xs font-semibold text-text dark:text-text-dark mb-2">{t('stats.byCategory')}</p>
         <div class="flex h-2.5 rounded-full overflow-hidden bg-bg dark:bg-bg-dark">
-          {#each perCat as row, i (row.name)}
+          {#each perCat as row, i (row.key)}
             <div class="h-full {CAT_COLORS[i]}" style="flex-grow:{row.n}"></div>
           {/each}
         </div>
         <ul class="flex-1 grid content-center gap-x-3 gap-y-1.5 mt-2.5 list-none p-0 {perCat.length > 3 ? 'grid-cols-2' : 'grid-cols-1'}">
-          {#each perCat as row, i (row.name)}
+          {#each perCat as row, i (row.key)}
             <li class="flex items-center gap-2 text-xs">
               <span class="w-2 h-2 rounded-full shrink-0 {CAT_COLORS[i]}"></span>
               <span class="flex-1 min-w-0 truncate text-text dark:text-text-dark font-medium">{row.name}</span>

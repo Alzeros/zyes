@@ -48,6 +48,13 @@ export function categoryRoutes(): Hono<{ Bindings: Env }> {
   app.put('/:id', async (c) => {
     const id = c.req.param('id');
     const patch = await c.req.json<Partial<Category>>();
+    if (patch.name !== undefined && (typeof patch.name !== 'string' || !patch.name.trim())) {
+      return c.json({ ok: false, error: 'Invalid name', code: 'BAD_REQUEST' }, 400);
+    }
+    if (patch.name !== undefined) patch.name = patch.name.trim();
+    if (patch.displayMode !== undefined && patch.displayMode !== 'compact' && patch.displayMode !== 'detail') {
+      return c.json({ ok: false, error: 'Invalid displayMode', code: 'INVALID_MODE' }, 400);
+    }
     const updated = await dbOf(c.env).updateCategory(id, patch);
     if (!updated) return c.json({ ok: false, error: 'Category not found', code: 'NOT_FOUND' }, 404);
     return c.json({ ok: true, data: updated });

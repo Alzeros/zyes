@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Category } from '../lib/types';
   import { t } from '../lib/i18n';
-  import { parseCategoryIcon } from '../lib/utils';
+  import { parseCategoryIcon, trapFocus } from '../lib/utils';
   import IconView from './IconView.svelte';
   import Icon from '@iconify/svelte';
 
@@ -66,11 +66,11 @@
   });
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="category-modal-title" tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} aria-label={t('about.close')} tabindex="-1"></button>
   <div class="relative w-full max-w-sm bg-surface dark:bg-surface-dark rounded-3xl border border-border/80 dark:border-border-dark/80 p-6 shadow-2xl anim-pop max-h-[90vh] overflow-y-auto thin-scroll">
     <div class="flex items-center justify-between mb-5">
-      <h2 class="text-lg font-bold text-text dark:text-text-dark">
+      <h2 id="category-modal-title" class="text-lg font-bold text-text dark:text-text-dark">
         {isEdit ? t('modal.editCategory') : t('modal.addCategory')}
       </h2>
       <button

@@ -14,6 +14,16 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 // (favicon set is bounded by the number of distinct bookmarked domains, small).
 
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Guard the server-side favicon fetch against SSRF: only public http(s) hosts.
+function isBlockedIconHost(rawHost: string): boolean {
+  const h = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h === '::1') return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  if (/^f[cd]00:/i.test(h) || /^fe80:/i.test(h)) return true;
+  return false;
+}
+
 
 // Upstream sources by id. The auto chain walks them in this order (the site's
 // own /favicon.ico last: no third-party dependency, but often low-res). The
@@ -58,13 +68,19 @@ export async function iconRoutes(fastify: FastifyInstance): Promise<void> {
     const { url, s } = request.query as { url?: string; s?: string };
     if (!url) return reply.status(400).send({ ok: false, error: 'Missing url', code: 'BAD_REQUEST' });
 
-    let host: string;
+    let parsed: URL;
     try {
-      host = new URL(url).hostname;
+      parsed = new URL(url);
     } catch {
       return reply.status(400).send({ ok: false, error: 'Invalid url', code: 'BAD_REQUEST' });
     }
-    if (!host) return reply.status(400).send({ ok: false, error: 'Invalid url', code: 'BAD_REQUEST' });
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return reply.status(400).send({ ok: false, error: 'Only http(s) URLs allowed', code: 'BAD_REQUEST' });
+    }
+    const host = parsed.hostname;
+    if (!host || isBlockedIconHost(host)) {
+      return reply.status(400).send({ ok: false, error: 'Private or invalid URL host', code: 'BAD_REQUEST' });
+    }
 
     // Pinned source (?s=<id>): fetch ONLY that upstream; unknown/absent id
     // walks the auto chain. Pinned lookups cache under their own key.

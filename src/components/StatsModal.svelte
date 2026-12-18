@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
+  import { trapFocus } from '../lib/utils';
   import type { Bookmark, Category, ClickStatRow } from '../lib/types';
   import StatsPanel from './StatsPanel.svelte';
 
@@ -44,13 +45,13 @@
   });
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true">
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={cancel} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="stats-title" tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={cancel} aria-label={t('about.close')} tabindex="-1"></button>
 
   <div class="relative w-full max-w-2xl h-[80vh] max-h-[620px] bg-surface dark:bg-surface-dark rounded-3xl border border-border/80 dark:border-border-dark/80 shadow-2xl flex flex-col overflow-hidden anim-pop">
     <!-- Header -->
     <div class="flex items-center justify-between px-6 py-4 border-b border-border/70 dark:border-border-dark/70 shrink-0">
-      <h2 class="text-base font-semibold text-text dark:text-text-dark">{t('stats.title')}</h2>
+      <h2 id="stats-title" class="text-base font-semibold text-text dark:text-text-dark">{t('stats.title')}</h2>
       <button
         type="button"
         onclick={cancel}

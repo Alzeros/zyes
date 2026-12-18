@@ -18,8 +18,21 @@ export async function verifyPassword(plain: string, stored: string | undefined):
 
 // ── JWT via jose (Web Crypto native, Workers-compatible) ───────────────────────
 const enc = new TextEncoder();
+const MIN_JWT_SECRET_BYTES = 32;
+const PLACEHOLDER_JWT_SECRET = 'must-set-a-random-32-byte-hex-string';
+
+// Missing / placeholder JWT_SECRET used to sign HS256 tokens with an empty key,
+// making every token forgeable. Validate once, at every signing/verifying edge.
+export function isJwtSecretValid(secret: unknown): secret is string {
+  return typeof secret === 'string' &&
+    secret.length >= MIN_JWT_SECRET_BYTES &&
+    secret !== PLACEHOLDER_JWT_SECRET;
+}
 
 export async function signToken(secret: string, expiresIn: string): Promise<string> {
+  if (!isJwtSecretValid(secret)) {
+    throw new Error('JWT_SECRET must be a random string of at least ' + MIN_JWT_SECRET_BYTES + ' characters');
+  }
   return new SignJWT({})
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -28,6 +41,7 @@ export async function signToken(secret: string, expiresIn: string): Promise<stri
 }
 
 export async function verifyToken(token: string, secret: string): Promise<boolean> {
+  if (!isJwtSecretValid(secret)) return false;
   try {
     await jwtVerify(token, enc.encode(secret));
     return true;

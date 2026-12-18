@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS click_stats (
   PRIMARY KEY (card_id, day)
 );
 CREATE INDEX IF NOT EXISTS idx_click_stats_day ON click_stats(day);
+
+-- Keep the runtime self-heal version counter in sync after a SQL-only apply.
+INSERT INTO meta (key, value) VALUES ('schema_version', '6')
+  ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+

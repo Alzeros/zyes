@@ -16,6 +16,9 @@ export async function categoryRoutes(fastify: FastifyInstance): Promise<void> {
       icon?: string;
       displayMode?: 'compact' | 'detail';
     };
+    if (typeof name !== 'string' || !name.trim()) {
+      return reply.status(400).send({ ok: false, error: 'name is required', code: 'BAD_REQUEST' });
+    }
     const data = store.getData();
     const sortOrder = data.categories.length;
     const category = store.addCategory({
@@ -46,6 +49,10 @@ export async function categoryRoutes(fastify: FastifyInstance): Promise<void> {
       sortOrder?: number;
       displayMode?: 'compact' | 'detail';
     };
+    if (patch.name !== undefined && (typeof patch.name !== 'string' || !patch.name.trim())) {
+      return reply.status(400).send({ ok: false, error: 'Invalid name', code: 'BAD_REQUEST' });
+    }
+    if (patch.name !== undefined) patch.name = patch.name.trim();
     const category = store.updateCategory(id, patch);
     if (!category) {
       return reply.status(404).send({ ok: false, error: 'Category not found', code: 'NOT_FOUND' });

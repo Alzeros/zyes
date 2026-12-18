@@ -184,3 +184,50 @@ export function getSearchEngineIcon(id: string): { icon: string; color: string }
 }
 
 
+// Svelte action for dialogs: move focus inside on mount, keep Tab/Shift+Tab
+// cycling within the dialog, and restore focus to the opener on destroy.
+// Backdrop buttons are tabindex="-1" so they are clickable but never receive
+// keyboard focus — the first real control gets focus when a dialog opens.
+export function trapFocus(node: HTMLElement): { destroy(): void } {
+  const previous = document.activeElement as HTMLElement | null;
+  const selector =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const focusable = () => Array.from(node.querySelectorAll<HTMLElement>(selector))
+    .filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+  queueMicrotask(() => {
+    // Respect an explicit autofocus (e.g. the bookmark title input) before
+    // falling back to the dialog's first tabbable control.
+    const preferred = node.querySelector<HTMLElement>('[autofocus]');
+    (preferred ?? focusable()[0] ?? node).focus();
+  });
+
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Tab') return;
+    const items = focusable();
+    const active = document.activeElement as HTMLElement;
+    if (!items.length) {
+      e.preventDefault();
+      node.focus();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && (active === first || !node.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !node.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  node.addEventListener('keydown', onKeydown);
+  return {
+    destroy() {
+      node.removeEventListener('keydown', onKeydown);
+      if (previous && document.contains(previous)) previous.focus();
+    },
+  };
+}
+

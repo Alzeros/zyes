@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { loadConfig, getDataDir } from './config.js';
 import { hashPassword, verifyToken } from './services/auth.service.js';
 import { DEFAULT_SEARCH_ENGINES } from './services/store.service.js';
-import { staticPlugin } from './plugins/static.js';
+import staticPlugin from './plugins/static.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { bookmarkRoutes } from './routes/bookmark.routes.js';
 import { categoryRoutes } from './routes/category.routes.js';
@@ -76,6 +76,18 @@ const fastify = Fastify({
   logger: {
     level: isDev ? 'info' : 'warn',
     transport: isDev ? { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss' } } : undefined,
+    // ?t=<jwt> is only used by the icon proxy; keep it out of request logs.
+    serializers: {
+      req(request: FastifyRequest) {
+        return {
+          method: request.method,
+          url: request.url.replace(/([?&])t=[^&]*/g, '$1t=[REDACTED]'),
+          hostname: request.hostname,
+          remoteAddress: request.ip,
+          remotePort: request.socket.remotePort,
+        };
+      },
+    },
   },
 });
 
@@ -91,7 +103,11 @@ fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply
 
   const authHeader = request.headers.authorization;
   const headerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const queryToken = (request.query as { t?: string } | undefined)?.t?.trim() || '';
+  // Accept ?t= only on the icon proxy; elsewhere it would leak JWTs into URLs
+  // and logs. Normal API clients must send Authorization: Bearer.
+  const queryToken = pathOnly.startsWith('/api/icon')
+    ? (request.query as { t?: string } | undefined)?.t?.trim() || ''
+    : '';
   const token = headerToken || queryToken;
 
   if (!token) {

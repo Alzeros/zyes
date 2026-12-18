@@ -4,7 +4,7 @@
   import { parseNetscape } from '../lib/netscape';
   import type { CardSize, SearchEngine } from '../lib/types';
   import Icon from '@iconify/svelte';
-  import { parseIcon, getSearchEngineIcon } from '../lib/utils';
+  import { parseIcon, getSearchEngineIcon, trapFocus } from '../lib/utils';
 
   let {
     lang,
@@ -270,7 +270,10 @@
 
   $effect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') cancel();
+      if (e.key !== 'Escape') return;
+      // The nested HTML-import chooser handles its own Escape first.
+      if (htmlModeOpen) { cancelHtmlImport(); return; }
+      cancel();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -288,13 +291,13 @@
   ];
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true">
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={cancel} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={cancel} aria-label={t('about.close')} tabindex="-1"></button>
 
   <div class="relative w-full max-w-2xl h-[80vh] max-h-[600px] bg-surface dark:bg-surface-dark rounded-3xl border border-border/80 dark:border-border-dark/80 shadow-2xl flex flex-col overflow-hidden anim-pop">
     <!-- Header -->
     <div class="flex items-center justify-between px-6 py-4 border-b border-border/70 dark:border-border-dark/70 shrink-0">
-      <h2 class="text-base font-semibold text-text dark:text-text-dark">{t('cardSize.title')}</h2>
+      <h2 id="settings-title" class="text-base font-semibold text-text dark:text-text-dark">{t('cardSize.title')}</h2>
       <button
         type="button"
         onclick={cancel}
@@ -608,10 +611,10 @@
        Replaces the old chain of native confirm() dialogs. Shows the exact
        count of bookmarks/categories to import, then offers replace (two-click
        armed confirm) or merge (one-click). -->
-  <div class="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm anim-fade" onclick={cancelHtmlImport} onkeydown={() => {}} role="button" tabindex="-1"></div>
+  <div class="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="html-import-title" tabindex="-1" use:trapFocus>
+    <button type="button" class="absolute inset-0 bg-black/40 backdrop-blur-sm anim-fade" onclick={cancelHtmlImport} aria-label={t('about.close')} tabindex="-1"></button>
     <div class="relative w-full max-w-md bg-surface dark:bg-surface-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-xl anim-pop">
-      <h2 class="text-lg font-semibold mb-1 text-text dark:text-text-dark">{t('data.importHtmlTitle')}</h2>
+      <h2 id="html-import-title" class="text-lg font-semibold mb-1 text-text dark:text-text-dark">{t('data.importHtmlTitle')}</h2>
       <p class="text-sm text-text-secondary dark:text-text-secondary-dark mb-5">
         {t('data.importHtmlCount', { bm: String(htmlPreview.bm), cat: String(htmlPreview.cat) })}
       </p>

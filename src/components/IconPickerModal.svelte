@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isValidUrl, parseIcon, FAVICON_SOURCES_UI } from '../lib/utils';
+  import { isValidUrl, parseIcon, FAVICON_SOURCES_UI, trapFocus } from '../lib/utils';
   import { ensureIcon, getIconBlobUrl } from '../lib/iconCache.svelte';
   import Icon from '@iconify/svelte';
   import { t } from '../lib/i18n';
@@ -66,11 +66,11 @@
   });
 </script>
 
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-  <div class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} onkeydown={() => {}} role="button" tabindex="-1"></div>
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" tabindex="-1" use:trapFocus>
+  <button type="button" class="absolute inset-0 bg-black/50 backdrop-blur-md anim-fade" onclick={onclose} aria-label={t('about.close')} tabindex="-1"></button>
   <div class="relative w-full max-w-[560px] bg-surface/95 dark:bg-surface-dark/95 backdrop-blur-2xl rounded-3xl border border-border/80 dark:border-border-dark/80 p-6 sm:p-7 shadow-2xl shadow-black/10 dark:shadow-black/40 anim-pop max-h-[90vh] overflow-y-auto thin-scroll">
     <div class="flex items-center justify-between mb-5">
-      <h2 class="text-lg font-bold tracking-tight text-text dark:text-text-dark">{t('modal.icon')}</h2>
+      <h2 id="icon-picker-title" class="text-lg font-bold tracking-tight text-text dark:text-text-dark">{t('modal.icon')}</h2>
       <button
         type="button"
         onclick={onclose}

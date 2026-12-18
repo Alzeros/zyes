@@ -26,6 +26,8 @@ const cache = new SvelteMap<string, string>();
 const inflight = new Set<string>();
 // Keys where the fetch returned non-200 / empty body (prevents retry loops).
 const failed = new Set<string>();
+// Bumped on logout so fetches still in flight can't repopulate the cache.
+let generation = 0;
 
 // Cache key: hostname, plus the pinned proxy source when one is set
 // ("favicon:google" bookmarks / the picker's per-source candidates). '' source
@@ -58,6 +60,7 @@ export function ensureIcon(url: string, source = ''): void {
   const token = getToken();
   if (!token) return; // not authenticated — IconView falls through to direct sources
 
+  const gen = generation;
   inflight.add(key);
 
   const q = new URLSearchParams({ url });
@@ -65,19 +68,23 @@ export function ensureIcon(url: string, source = ''): void {
   fetch(`${API_BASE}/api/icon?${q}`, { headers: { Authorization: `Bearer ${token}` } })
     .then((res) => (res.ok ? res.blob() : null))
     .then((blob) => {
+      if (gen !== generation) return; // session changed while the fetch was in flight
       if (blob && blob.size > 0) {
         cache.set(key, URL.createObjectURL(blob));
       } else {
         failed.add(key);
       }
     })
-    .catch(() => { failed.add(key); })
-    .finally(() => { inflight.delete(key); });
+    .catch(() => { if (gen === generation) failed.add(key); })
+    .finally(() => { if (gen === generation) inflight.delete(key); });
 }
 
 // Revoke all blob URLs and clear the cache. Called on logout so memory is freed
 // and stale icons (from the previous session) don't linger.
 export function revokeAll(): void {
+  generation++;
+  // In-flight fetches from the old session must not repopulate the cache.
+  inflight.clear();
   for (const blobUrl of cache.values()) {
     URL.revokeObjectURL(blobUrl);
   }

@@ -125,7 +125,7 @@
       // Same stats path as the card's own click handler (see BookmarkCard).
       reportClick(target.id);
       onclicked?.(target.id);
-      window.open(target.url, target.openTarget === 'self' ? '_self' : '_blank');
+      window.open(target.url, target.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');
     }
     else if (key === 'edit') editingBookmark = target;
     else if (key === 'delete') deletingBookmark = target;

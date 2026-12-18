@@ -292,42 +292,28 @@ async function writeSchemaVersion(db: D1Database, version: number): Promise<void
     .run();
 }
 
-// Module-level guard: ensureSchema touches D1 on every cold start of the
-// module instance. Workers reuse a module instance across requests, so this
-// flag prevents re-running the (cheap version-read) probe more than once per
-// instance. The probe itself is a single indexed PK lookup, but skipping it
-// after the first request removes even that.
-let ensured = false;
+// Module-level guard: dedupe concurrent cold-start calls on the same isolate.
+// Failures MUST clear the promise so the next request (or POST /api/init) can
+// retry a partially-applied migration instead of being stuck on a broken schema.
+let ensuredPromise: Promise<EnsureResult> | null = null;
 
 export interface EnsureResult {
   ran: boolean;        // did we actually run migrations (version was behind)?
   fromVersion: number; // version before this run
-  toVersion: number;   // version after (== TARGET on success)
+  toVersion: number;   // highest version reached
   steps: { v: number; desc: string; ok: boolean; error?: string }[];
   ok: boolean;         // every step that ran succeeded
 }
 
-// Bring the DB up to TARGET_SCHEMA_VERSION. Runs the forward steps from the
-// stored version up to TARGET. Idempotent + safe to call on every request
-// (returns early once the module instance has already ensured for this cold
-// start, OR when the stored version already matches TARGET).
-export async function ensureSchema(env: Env): Promise<EnsureResult> {
-  const db = env.DB;
-  // Cold-start-fast path: after the first call on this instance, skip entirely.
-  if (ensured) return { ran: false, fromVersion: TARGET_SCHEMA_VERSION, toVersion: TARGET_SCHEMA_VERSION, steps: [], ok: true };
-
+async function runEnsureSchema(db: D1Database): Promise<EnsureResult> {
   const fromVersion = await readSchemaVersion(db);
   if (fromVersion >= TARGET_SCHEMA_VERSION) {
-    ensured = true;
     return { ran: false, fromVersion, toVersion: fromVersion, steps: [], ok: true };
   }
 
-  // Run every migration with v in (fromVersion, TARGET]. Steps are independent
-  // best-effort: a failing step is recorded but does NOT abort the rest — we
-  // still stamp the highest version we reached so a partial run doesn't loop
-  // forever re-running the same failing step on every request. (A genuinely
-  // broken step will keep failing on the NEXT deploy that bumps past it, and
-  // surfaces in the /api/init response / logs.)
+  // Run every migration with v in (fromVersion, TARGET]. A failing step is
+  // recorded and stops the chain; the last successful version is stamped so
+  // a retry only re-runs the step that failed.
   const steps: { v: number; desc: string; ok: boolean; error?: string }[] = [];
   let reached = fromVersion;
   let allOk = true;
@@ -341,12 +327,26 @@ export async function ensureSchema(env: Env): Promise<EnsureResult> {
       await writeSchemaVersion(db, m.v);
     } else {
       allOk = false;
-      // Stamp the last successful version so we don't re-run from scratch, but
-      // STOP: continuing past a failure could apply v+1 on a broken v base.
       break;
     }
   }
-
-  ensured = true;
   return { ran: true, fromVersion, toVersion: reached, steps, ok: allOk };
 }
+
+// Bring the DB up to TARGET_SCHEMA_VERSION. Safe to call on every request:
+// concurrent callers share one in-flight run, successful runs are cached for
+// the isolate, and failures are retried on the next call. `force` (used by
+// POST /api/init) bypasses the cache to force an immediate re-check.
+export async function ensureSchema(env: Env, opts: { force?: boolean } = {}): Promise<EnsureResult> {
+  if (!opts.force && ensuredPromise) return ensuredPromise;
+  const run = runEnsureSchema(env.DB);
+  if (!opts.force) {
+    ensuredPromise = run;
+    void run.then(
+      (result) => { if (!result.ok && ensuredPromise === run) ensuredPromise = null; },
+      () => { if (ensuredPromise === run) ensuredPromise = null; }
+    );
+  }
+  return run;
+}
+

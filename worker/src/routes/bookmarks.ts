@@ -89,9 +89,12 @@ export function bookmarkRoutes(): Hono<{ Bindings: Env }> {
         return c.json({ ok: false, error: 'Invalid URL', code: 'INVALID_URL' }, 400);
       }
     }
-    // Reject unknown displayMode enum values rather than silently defaulting.
+    // Reject unknown enum values rather than hitting a DB CHECK constraint (500).
     if (patch.displayMode !== undefined && patch.displayMode !== 'compact' && patch.displayMode !== 'detail') {
       return c.json({ ok: false, error: 'Invalid displayMode', code: 'INVALID_MODE' }, 400);
+    }
+    if (patch.openTarget !== undefined && patch.openTarget !== 'new' && patch.openTarget !== 'self') {
+      return c.json({ ok: false, error: 'Invalid openTarget', code: 'INVALID_TARGET' }, 400);
     }
     const updated = await dbOf(c.env).updateBookmark(id, patch);
     if (!updated) return c.json({ ok: false, error: 'Bookmark not found', code: 'NOT_FOUND' }, 404);

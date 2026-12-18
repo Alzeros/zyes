@@ -71,10 +71,16 @@
       reportClick(bookmark.id);
       onclicked?.(bookmark.id);
     }
-    window.open(bookmark.url, bookmark.openTarget === 'self' ? '_self' : '_blank');
+    window.open(bookmark.url, bookmark.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');
   }
 
   function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      oncontext(new MouseEvent('contextmenu', { clientX: rect.left + 8, clientY: rect.bottom, bubbles: true }));
+      return;
+    }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       openBookmark();
@@ -98,6 +104,16 @@
     style="--i:{index}"
     class="group relative {colSpan} {enterAnim && interactive ? 'card-enter' : ''} flex flex-col aspect-square bg-surface dark:bg-surface-dark rounded-2xl border border-border/80 dark:border-border-dark/80 transition-all duration-200 ease-out text-center select-none shadow-xs {interactive ? 'hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/50 hover:border-text/25 dark:hover:border-text-dark/25 hover:-translate-y-1 cursor-pointer' : ''}"
   >
+      {#if interactive}
+        <button
+          type="button"
+          onclick={(e) => { e.stopPropagation(); oncontext(e); }}
+          aria-label={t('grid.more')}
+          class="absolute top-1.5 left-1.5 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-surface/90 dark:bg-surface-dark/90 border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer shadow-2xs"
+        >
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
+        </button>
+      {/if}
     <!-- Today-clicks badge: Frosted Glass Micro-Pill with smooth Hover Reveal -->
     {#if interactive && clickToday > 0}
       <span
@@ -139,6 +155,16 @@
     style="--i:{index}"
     class="group relative {colSpan} {enterAnim && interactive ? 'card-enter' : ''} {spec.detailPad} aspect-[2/1] bg-surface dark:bg-surface-dark rounded-2xl border border-border/80 dark:border-border-dark/80 transition-all duration-200 ease-out text-left select-none shadow-xs {interactive ? 'hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/50 hover:border-text/25 dark:hover:border-text-dark/25 hover:-translate-y-1 cursor-pointer' : ''}"
   >
+      {#if interactive}
+        <button
+          type="button"
+          onclick={(e) => { e.stopPropagation(); oncontext(e); }}
+          aria-label={t('grid.more')}
+          class="absolute top-1.5 left-1.5 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-surface/90 dark:bg-surface-dark/90 border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer shadow-2xs"
+        >
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
+        </button>
+      {/if}
     <!-- Full-title hover tooltip bubble for detail card -->
     <div class="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 z-30 opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-150 ease-out whitespace-nowrap">
       <div class="px-2.5 py-1 rounded-xl bg-surface/95 dark:bg-surface-dark/95 backdrop-blur-2xl border border-border/90 dark:border-border-dark/90 shadow-xl text-xs font-semibold text-text dark:text-text-dark max-w-[260px] truncate text-center">

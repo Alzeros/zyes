@@ -61,9 +61,22 @@
     onselect(new CustomEvent('select', { detail: id }));
   }
 
+  function openCategoryMenu(cat: Category, x: number, y: number) {
+    contextMenu = { category: cat, x, y };
+  }
+
   function handleContextMenu(e: MouseEvent, cat: Category) {
     e.preventDefault();
-    contextMenu = { category: cat, x: e.clientX, y: e.clientY };
+    openCategoryMenu(cat, e.clientX, e.clientY);
+  }
+
+  // Keyboard equivalent of right-click: ContextMenu key or Shift+F10 on a
+  // focused category row/tab opens the same edit/delete menu.
+  function handleCategoryKeydown(e: KeyboardEvent, cat: Category) {
+    if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    openCategoryMenu(cat, rect.left + rect.width / 2, rect.bottom);
   }
 
   function handleContextSelect(key: string) {
@@ -132,6 +145,7 @@
           </button>
           <button
             onclick={() => selectCategory(cat.id)}
+            onkeydown={(e) => handleCategoryKeydown(e, cat)}
             oncontextmenu={(e) => handleContextMenu(e, cat)}
             class="cat-row w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer {activeCategoryId === cat.id ? 'cat-on' : 'text-text-secondary dark:text-text-secondary-dark hover:bg-surface/60 dark:hover:bg-surface-dark/60 hover:text-text dark:hover:text-text-dark'}"
           >
@@ -140,6 +154,14 @@
             </span>
             <span class="flex-1 text-left truncate">{cat.name}</span>
             <span class="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full {activeCategoryId === cat.id ? 'bg-bg dark:bg-bg-dark text-text dark:text-text-dark' : 'bg-bg dark:bg-bg-dark text-text-secondary dark:text-text-secondary-dark'}">{counts[cat.id] || 0}</span>
+          </button>
+          <button
+            type="button"
+            onclick={(e) => openCategoryMenu(cat, e.clientX, e.clientY)}
+            aria-label={t('sidebar.more')}
+            class="shrink-0 p-1 rounded-lg text-text-secondary/50 dark:text-text-secondary-dark/50 hover:text-text dark:hover:text-text-dark hover:bg-bg dark:hover:bg-bg-dark opacity-0 group-hover/cat:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer"
+          >
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
           </button>
         </div>
       {/each}
@@ -172,6 +194,8 @@
     {#each items as cat (cat.id)}
       <button
         onclick={() => selectCategory(cat.id)}
+        onkeydown={(e) => handleCategoryKeydown(e, cat)}
+        oncontextmenu={(e) => handleContextMenu(e, cat)}
         class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap {activeCategoryId === cat.id ? 'bg-text text-bg dark:bg-text-dark dark:text-bg-dark shadow-xs' : 'bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'}"
       >
         <span class="inline-flex items-center text-sm leading-none"><CategoryIcon icon={cat.icon} /></span>

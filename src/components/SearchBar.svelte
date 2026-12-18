@@ -45,7 +45,7 @@
   function doSearch() {
     if (!query.trim() || !activeEngine) return;
     const url = activeEngine.url.replace('{query}', encodeURIComponent(query.trim()));
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -54,10 +54,12 @@
 
   $effect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
-        e.preventDefault();
-        inputEl?.focus();
-      }
+      if (e.key !== '/' || ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName || '')) return;
+      // Don't steal focus into a background search bar while a dialog is open,
+      // and let only the visible responsive instance handle the shortcut.
+      if (document.querySelector('[role="dialog"]') || !inputEl?.offsetParent) return;
+      e.preventDefault();
+      inputEl.focus();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
