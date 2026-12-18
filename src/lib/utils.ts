@@ -20,7 +20,7 @@
 // site itself is usually reachable — you bookmarked it to visit it.
 const FAVICON_SOURCES = [
   (d: string) => `https://${d}/favicon.ico`,
-  (d: string) => `https://icon.horse/icon/${d}`,
+  (d: string) => `https://icon.horse/icon/${d}?fallback=404`,
   (d: string) => `https://www.google.com/s2/favicons?domain=${d}&sz=64`,
   (d: string) => `https://icons.duckduckgo.com/ip3/${d}.ico`,
 ];
@@ -182,7 +182,6 @@ export const SEARCH_ENGINE_ICONS: Record<string, { icon: string; color: string }
 export function getSearchEngineIcon(id: string): { icon: string; color: string } | null {
   return SEARCH_ENGINE_ICONS[id] ?? null;
 }
-
 
 // Svelte action for dialogs: move focus inside on mount, keep Tab/Shift+Tab
 // cycling within the dialog, and restore focus to the opener on destroy.

@@ -152,7 +152,7 @@
           class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-bg/80 dark:bg-bg-dark/80 border border-border/80 dark:border-border-dark/80 text-left transition-all focus:outline-none focus:ring-2 focus:ring-text/10 focus:border-text/40 disabled:opacity-50 disabled:cursor-not-allowed hover:border-text/30 cursor-pointer"
         >
           <div class="w-10 h-10 rounded-xl flex items-center justify-center bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 shrink-0 overflow-hidden shadow-2xs">
-            <IconView source={previewSource} proxyUrl={url.trim() && isValidUrl(url.trim()) ? getIconBlobUrl(url.trim(), previewPinned) : ''} fallbackUrls={[]} fallbackUrl="" title={previewTitle} size="sm" />
+            <IconView source={previewSource} proxyUrl={url.trim() && isValidUrl(url.trim()) ? getIconBlobUrl(url.trim(), previewPinned) : ''} fallbackUrls={[]} fallbackUrl="" title={title.trim()} url={url.trim()} size="sm" />
           </div>
           <span class="flex-1 min-w-0 text-sm text-text-secondary dark:text-text-secondary-dark truncate">
             {#if icon.trim()}

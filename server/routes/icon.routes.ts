@@ -134,8 +134,11 @@ async function isBlockedResolvedHost(host: string): Promise<boolean> {
 // own /favicon.ico last: no third-party dependency, but often low-res). The
 // client may pin ONE source via ?s=<id> — mirrors worker/src/routes/icon.ts;
 // ids are shared with src/lib/utils.ts FAVICON_SOURCES_UI.
+// `fallback=404` makes icon.horse return 404 instead of a generated letter
+// tile when a site has no icon, so the chain can fall through to our own
+// curated placeholder instead of caching a fake "B"-style icon.
 const SOURCES_BY_ID = (host: string): Record<string, string> => ({
-  iconhorse: `https://icon.horse/icon/${host}`,
+  iconhorse: `https://icon.horse/icon/${host}?fallback=404`,
   google: `https://www.google.com/s2/favicons?domain=${host}&sz=64`,
   ddg: `https://icons.duckduckgo.com/ip3/${host}.ico`,
   site: `https://${host}/favicon.ico`,
@@ -155,6 +158,9 @@ async function fetchIcon(sources: string[]): Promise<{ buf: Buffer; contentType:
       // an internal service after the initial host check passed.
       const up = await fetch(src, { redirect: 'manual' });
       if (up.status >= 300 && up.status < 400) continue;
+      // Extra guard in case a provider ignores ?fallback=404 and still returns
+      // a generated placeholder image.
+      if (up.headers.get('x-icon-fallback') === 'true') continue;
       if (!up.ok || up.status !== 200) continue;
       const contentType = up.headers.get('content-type') || 'image/x-icon';
       // A site's own /favicon.ico may 200 with an HTML body (SPA catch-all
@@ -197,7 +203,9 @@ export async function iconRoutes(fastify: FastifyInstance): Promise<void> {
     // "constructor" to a function and feed it to fetch().
     const pinned = s && Object.prototype.hasOwnProperty.call(byId, s) ? byId[s] : undefined;
     const sources = pinned ? [pinned] : Object.values(byId);
-    const cacheKey = pinned ? `${host}--${s}` : host;
+    // v2 busts entries cached before icon.horse switched to fallback=404
+    // (those could contain the old generated letter placeholder).
+    const cacheKey = pinned ? `v2:${host}--${s}` : `v2:${host}`;
 
     const cached = cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {

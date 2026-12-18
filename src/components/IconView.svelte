@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import { type IconSource } from '../lib/utils';
+  import { getGeneratedSiteIcon } from '../lib/fallbackIcon';
 
   let {
     source,
@@ -8,6 +9,7 @@
     fallbackUrl = '',
     proxyUrl = '',
     title,
+    url = '',
     size = 'md',
     bg = false,
     fill = false,
@@ -17,12 +19,15 @@
     fallbackUrls?: string[];     // auto-favicon sources tried in order on error
     fallbackUrl?: string;        // legacy single-URL form; merged into fallbackUrls
     proxyUrl?: string;            // backend icon-proxy URL; tried FIRST when kind==='none'
-    title: string;               // for initial fallback on favicon error
+    title: string;               // site name; seed for the generated placeholder
+    url?: string;                // fallback seed (hostname) when title is empty
     size?: 'sm' | 'md' | 'lg';
     bg?: boolean;                // render a rounded surface background tile
     fill?: boolean;              // fill the parent instead of using a fixed slot size
     class?: string;              // extra classes for the outer box (e.g. aspect-square)
   } = $props();
+
+  let fallbackSrc = $derived(getGeneratedSiteIcon(title || '', url));
 
   // pixel sizes per slot (ignored when fill is true)
   const slot = $derived({ sm: 'w-8 h-8', md: 'w-12 h-12', lg: 'w-14 h-14' }[size]);
@@ -105,14 +110,13 @@
       }}
     />
   {:else}
-    {#if title && title.trim()}
-      <span class="font-bold text-text dark:text-text-dark flex items-center justify-center select-none {fill ? 'text-lg sm:text-xl' : 'text-sm sm:text-base'}">
-        {title.trim().charAt(0).toUpperCase()}
-      </span>
-    {:else}
-      <svg class="w-5 h-5 text-text-secondary/50 dark:text-text-secondary-dark/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-      </svg>
-    {/if}
+    <!-- No usable favicon: show a deterministic emblem generated from the
+         site name (title), independent of category/keywords. -->
+    <img
+      src={fallbackSrc}
+      alt=""
+      aria-hidden="true"
+      class="w-full h-full block object-cover"
+    />
   {/if}
 </div>

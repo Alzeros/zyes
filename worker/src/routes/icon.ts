@@ -17,7 +17,9 @@ import { tokenFromRequest, verifyQueryToken } from '../auth';
 // the user's browser IP.
 
 // Cache API keys must be valid absolute URLs, so use a synthetic internal host.
-const CACHE_HOST = 'https://zyes.internal/icon';
+// v2 busts entries cached before icon.horse switched to fallback=404 (those
+// could contain the old generated letter placeholder).
+const CACHE_HOST = 'https://zyes.internal/icon-v2';
 const CACHE_TTL = 30 * 24 * 60 * 60; // 30 days, in seconds (max-age header)
 // Guard the favicon proxy against SSRF. Literal addresses are fully parsed
 // (including IPv4-mapped IPv6) instead of matched by string prefix. DNS names
@@ -118,8 +120,11 @@ function isBlockedIconHost(rawHost: string): boolean {
 // generated letter placeholder for sites it doesn't know, shadowing a real
 // icon another source has. Ids are shared with src/lib/utils.ts
 // FAVICON_SOURCES_UI and the Node backend.
+// `fallback=404` makes icon.horse return 404 instead of a generated letter
+// tile when a site has no icon, so the chain can fall through to our own
+// curated placeholder instead of caching a fake "B"-style icon.
 const SOURCES_BY_ID = (host: string): Record<string, string> => ({
-  iconhorse: `https://icon.horse/icon/${host}`,
+  iconhorse: `https://icon.horse/icon/${host}?fallback=404`,
   google: `https://www.google.com/s2/favicons?domain=${host}&sz=64`,
   ddg: `https://icons.duckduckgo.com/ip3/${host}.ico`,
   site: `https://${host}/favicon.ico`,
@@ -183,6 +188,9 @@ export function iconRoutes(): Hono<{ Bindings: Env }> {
           cf: { cacheTtl: CACHE_TTL, cacheEverything: true },
         });
         if (up.status >= 300 && up.status < 400) continue;
+        // Extra guard in case a provider ignores ?fallback=404 and still returns
+        // a generated placeholder image.
+        if (up.headers.get('x-icon-fallback') === 'true') continue;
         if (!up.ok || up.status !== 200) continue;
         const contentType = up.headers.get('Content-Type') || 'image/x-icon';
         // A site's own /favicon.ico may 200 with an HTML body (SPA catch-all
