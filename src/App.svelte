@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isAuthenticated, getToken, setToken, removeToken, maybeRefresh, setForceLogoutHandler } from './lib/auth';
   import { revokeAll } from './lib/iconCache.svelte';
-  import { api, dayKey } from './lib/api';
+  import { api, dayKey, reportClick } from './lib/api';
   import { API_BASE } from './lib/base';
   import { getLang, toggleLang } from './lib/i18n';
   import type { Bookmark, Category, ClickStatRow, SearchEngine, ViewSettings } from './lib/types';
@@ -9,6 +9,7 @@
   import Header from './components/Header.svelte';
   import CategorySidebar from './components/CategorySidebar.svelte';
   import BookmarkGrid from './components/BookmarkGrid.svelte';
+  import BookmarkPalette from './components/BookmarkPalette.svelte';
 
   let authenticated = $state(isAuthenticated());
   let loading = $state(isAuthenticated());
@@ -17,6 +18,7 @@
   let bookmarks = $state<Bookmark[]>([]);
   let searchEngines = $state<SearchEngine[]>([]);
   let activeCategoryId = $state<string>('all');
+  let paletteOpen = $state(false);
   const SETTINGS_STORAGE_KEY = 'zyes_view_settings';
   function loadStoredSettings(): ViewSettings {
     const fallback: ViewSettings = {
@@ -94,6 +96,27 @@
     if (i >= 0) clickRows[i] = { ...clickRows[i], count: clickRows[i].count + 1 };
     else clickRows = [...clickRows, { cardId, day: currentDay, count: 1 }];
   }
+
+  function handlePaletteOpen(bookmark: Bookmark) {
+    paletteOpen = false;
+    reportClick(bookmark.id);
+    handleCardClick(bookmark.id);
+    window.open(bookmark.url, bookmark.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');
+  }
+
+  // ⌘K / Ctrl+K opens the local bookmark filter; skip while another dialog
+  // or context menu is open so it never stacks over an active overlay.
+  $effect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!authenticated || loading) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'k') return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      paletteOpen = true;
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   // Refresh the stats feed (used on load and when the settings panel's stats
   // tab opens). Non-fatal by design: a backend without the stats routes (older
@@ -300,6 +323,7 @@
     bookmarks = [];
     searchEngines = [];
     activeCategoryId = 'all';
+    paletteOpen = false;
     viewSettings = { allViewMode: 'detail', cardSize: 'md', siteName: 'zyes', siteLogo: '', defaultEngine: 'google', clickBadge: true };
     clickRows = [];
     didInitialFetch = false;
@@ -602,6 +626,7 @@
             {cardSize}
             editMode={cardEditMode}
             hasPendingChanges
+            onopenfilter={() => (paletteOpen = true)}
             clickToday={badgeToday}
             clickTotal={badgeTotal}
             onenterEdit={enterCardEdit}
@@ -616,5 +641,14 @@
         {/if}
       </main>
     </div>
+    {#if paletteOpen}
+      <BookmarkPalette
+        {bookmarks}
+        {categories}
+        {activeCategoryId}
+        onopen={handlePaletteOpen}
+        onclose={() => (paletteOpen = false)}
+      />
+    {/if}
   </div>
 {/if}

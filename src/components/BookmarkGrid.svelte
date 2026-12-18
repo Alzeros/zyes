@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Bookmark, Category, CardSize } from '../lib/types';
   import BookmarkGroup from './BookmarkGroup.svelte';
+  import BookmarkModal from './BookmarkModal.svelte';
   import { t } from '../lib/i18n';
 
   let {
@@ -16,6 +17,7 @@
     onenterEdit,
     onexitEdit,
     onapplyEdits,
+    onopenfilter,
     onadd,
     onupdate,
     ondelete,
@@ -34,12 +36,19 @@
     onenterEdit: () => void;
     onexitEdit: () => void;
     onapplyEdits: () => Promise<void> | void;
+    onopenfilter: () => void;
     onadd: (bookmark: Omit<Bookmark, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
     onupdate: (id: string, patch: Partial<Bookmark>) => Promise<void>;
     ondelete: (id: string) => Promise<void>;
     onreconcile: (groupId: string, ids: string[]) => Promise<void>;
     onclicked?: (id: string) => void;
   } = $props();
+
+  let showEmptyAddModal = $state(false);
+  const shortcutLabel =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? '⌘K'
+      : 'Ctrl K';
 
   // The "All" view renders a group per category plus a trailing "Uncategorized" group.
   // A single selected category renders just one group.
@@ -119,8 +128,20 @@
   );
 </script>
 
-<!-- Toolbar: edit mode toggle -->
-<div class="flex items-center justify-end mb-4 gap-2">
+<!-- Toolbar: local filter + edit mode toggle -->
+<div class="flex items-center justify-between mb-4 gap-2">
+  <button
+    type="button"
+    onclick={() => onopenfilter()}
+    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark hover:text-primary hover:border-primary/40 shadow-2xs transition-all cursor-pointer"
+    title={t('palette.trigger')}
+  >
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+    </svg>
+    <span>{t('palette.trigger')}</span>
+    <kbd class="hidden sm:inline-flex items-center rounded-md border border-border/80 dark:border-border-dark/80 bg-bg dark:bg-bg-dark px-1.5 py-0.5 text-[10px] font-mono">{shortcutLabel}</kbd>
+  </button>
   {#if editMode}
     <div class="inline-flex items-center gap-1.5 p-1 rounded-full bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 shadow-xs">
       <button
@@ -154,7 +175,7 @@
   {/if}
 </div>
 
-{#if bookmarks.length === 0 && !isAll}
+{#if bookmarks.length === 0 && (!isAll || categories.length === 0)}
   <div class="text-center py-20 flex flex-col items-center justify-center">
     <div class="w-16 h-16 rounded-2xl bg-primary/5 dark:bg-primary/10 border border-primary/10 dark:border-primary/20 flex items-center justify-center text-primary mb-3">
       <svg class="w-8 h-8 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -162,6 +183,16 @@
       </svg>
     </div>
     <p class="text-text-secondary dark:text-text-secondary-dark text-sm font-medium">{t('grid.empty')}</p>
+    <button
+      type="button"
+      onclick={() => (showEmptyAddModal = true)}
+      class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-medium shadow-xs transition-all cursor-pointer"
+    >
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+      </svg>
+      {t('modal.addBookmark')}
+    </button>
   </div>
 {:else}
   {#each groups as g (g.categoryId || '__uncat__')}
@@ -185,4 +216,17 @@
       {onclicked}
     />
   {/each}
+{/if}
+
+{#if showEmptyAddModal}
+  <BookmarkModal
+    {lang}
+    {categories}
+    defaultCategoryId={isAll ? '' : activeCategoryId}
+    onclose={() => (showEmptyAddModal = false)}
+    onsave={async (data) => {
+      await onadd(data);
+      showEmptyAddModal = false;
+    }}
+  />
 {/if}
