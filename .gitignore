@@ -3,6 +3,7 @@ dist/
 server/data/config.json
 server/data/data.json
 server/data/*.bak
+server/data/stats-events.json
 .env
 *.log
 .DS_Store

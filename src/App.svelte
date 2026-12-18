@@ -99,7 +99,7 @@
 
   function handlePaletteOpen(bookmark: Bookmark) {
     paletteOpen = false;
-    reportClick(bookmark.id);
+    reportClick(bookmark.id, 'palette');
     handleCardClick(bookmark.id);
     window.open(bookmark.url, bookmark.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');
   }

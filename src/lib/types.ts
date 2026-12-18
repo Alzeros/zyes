@@ -67,6 +67,38 @@ export interface ClickStatRow {
   count: number;
 }
 
+// ── Event tracking (timestamps / sources / search history) ────────────────
+// Aggregated click_stats stays the source for badges & existing stats. The
+// raw event feeds below are recorded now so richer stats can be derived later.
+export type ClickSource = 'card' | 'menu' | 'palette';
+
+export interface ClickEvent {
+  cardId: string;
+  clickedAt: string;  // ISO timestamp (UTC)
+  day: string;        // client-local 'YYYY-MM-DD'
+  source: ClickSource;
+}
+
+export interface SearchEvent {
+  engineId: string;
+  query: string;
+  day: string;        // client-local 'YYYY-MM-DD'
+  searchedAt: string; // ISO timestamp (UTC)
+}
+
+export interface ActivityEvent {
+  kind: string;       // e.g. bookmark.add / bookmark.update / data.import
+  targetId: string;   // entity id when applicable
+  meta: string;       // JSON string with small non-sensitive details
+  createdAt: string;  // ISO timestamp (UTC)
+}
+
+export interface StatsEvents {
+  clicks: ClickEvent[];
+  searches: SearchEvent[];
+  activities: ActivityEvent[];
+}
+
 // POST /api/stats/click response: the clicked card's fresh counters, so the
 // client badge can reconcile its optimistic local bump with the server.
 export interface ClickReportResult {

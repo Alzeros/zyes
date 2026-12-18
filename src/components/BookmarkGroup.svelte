@@ -123,7 +123,7 @@
     if (!target) return;
     if (key === 'open') {
       // Same stats path as the card's own click handler (see BookmarkCard).
-      reportClick(target.id);
+      reportClick(target.id, 'menu');
       onclicked?.(target.id);
       window.open(target.url, target.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');
     }

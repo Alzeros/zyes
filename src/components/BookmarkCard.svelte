@@ -68,7 +68,7 @@
     // _self unload below) and the badge bump is pure local state, so neither
     // can delay or break the navigation itself.
     if (interactive) {
-      reportClick(bookmark.id);
+      reportClick(bookmark.id, 'card');
       onclicked?.(bookmark.id);
     }
     window.open(bookmark.url, bookmark.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');

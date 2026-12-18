@@ -4,6 +4,7 @@ import { getDataDir } from '../config.js';
 import writeFileAtomic from 'write-file-atomic';
 import { nanoid } from 'nanoid';
 import type { AppData, Bookmark, Category, ExportData, SearchEngine, ViewSettings } from '../types.js';
+import type { ActivityEvent, ClickEvent, ClickSource, SearchEvent, StatsEvents } from '../../src/lib/types.js';
 import { parseNetscape } from '../../src/lib/netscape.js';
 
 export const DEFAULT_SEARCH_ENGINES: SearchEngine[] = [
@@ -115,6 +116,7 @@ export function addBookmark(input: Omit<Bookmark, 'id' | 'createdAt' | 'updatedA
   };
   data.bookmarks.push(bookmark);
   saveData(data);
+  recordActivity('bookmark.add', bookmark.id, { categoryId: bookmark.categoryId });
   return bookmark;
 }
 
@@ -129,6 +131,7 @@ export function updateBookmark(id: string, patch: Partial<Bookmark>): Bookmark |
     updatedAt: new Date().toISOString(),
   };
   saveData(data);
+  recordActivity('bookmark.update', id, { fields: Object.keys(patch) });
   return data.bookmarks[idx];
 }
 
@@ -138,6 +141,7 @@ export function deleteBookmark(id: string): boolean {
   if (idx === -1) return false;
   data.bookmarks.splice(idx, 1);
   saveData(data);
+  recordActivity('bookmark.delete', id);
   return true;
 }
 
@@ -153,7 +157,10 @@ export function reorderBookmarks(items: { id: string; sortOrder: number }[]): vo
       changed = true;
     }
   }
-  if (changed) saveData(data);
+  if (changed) {
+    saveData(data);
+    recordActivity('bookmark.reorder', '', { count: items.length });
+  }
 }
 
 // Bulk reassign: set categoryId and sortOrder for many bookmarks in one write.
@@ -168,7 +175,10 @@ export function reassignBookmarks(items: { id: string; categoryId: string; sortO
     if (b.categoryId !== patch.categoryId) { b.categoryId = patch.categoryId; changed = true; }
     if (b.sortOrder !== patch.sortOrder) { b.sortOrder = patch.sortOrder; changed = true; }
   }
-  if (changed) saveData(data);
+  if (changed) {
+    saveData(data);
+    recordActivity('bookmark.reassign', '', { count: items.length });
+  }
 }
 
 // Category operations
@@ -181,6 +191,7 @@ export function addCategory(input: Omit<Category, 'id' | 'createdAt'>): Category
   };
   data.categories.push(category);
   saveData(data);
+  recordActivity('category.add', category.id);
   return category;
 }
 
@@ -190,6 +201,7 @@ export function updateCategory(id: string, patch: Partial<Category>): Category |
   if (idx === -1) return null;
   data.categories[idx] = { ...data.categories[idx], ...patch, id };
   saveData(data);
+  recordActivity('category.update', id, { fields: Object.keys(patch) });
   return data.categories[idx];
 }
 
@@ -206,7 +218,10 @@ export function reorderCategories(items: { id: string; sortOrder: number }[]): v
       changed = true;
     }
   }
-  if (changed) saveData(data);
+  if (changed) {
+    saveData(data);
+    recordActivity('category.reorder', '', { count: items.length });
+  }
 }
 
 export function deleteCategory(id: string, strategy: 'move' | 'cascade' = 'move'): boolean {
@@ -224,6 +239,7 @@ export function deleteCategory(id: string, strategy: 'move' | 'cascade' = 'move'
     });
   }
   saveData(data);
+  recordActivity('category.delete', id, { strategy });
   return true;
 }
 
@@ -234,6 +250,7 @@ export function updateSearchEngine(id: string, patch: Partial<SearchEngine>): Se
   if (idx === -1) return null;
   data.searchEngines[idx] = { ...data.searchEngines[idx], ...patch };
   saveData(data);
+  recordActivity('engine.update', id, { fields: Object.keys(patch) });
   return data.searchEngines[idx];
 }
 
@@ -253,6 +270,7 @@ export function saveEnginesConfig(engines: { id: string; isActive: boolean }[], 
     s.defaultEngine = defaultEngine.slice(0, 64).trim() || 'google';
   }
   saveData(data);
+  recordActivity('engines.update', '', { count: engines.length, hasDefaultEngine: typeof defaultEngine === 'string' });
   return data.searchEngines;
 }
 
@@ -295,6 +313,7 @@ export function updateSettings(patch: { allViewMode?: 'compact' | 'detail'; card
   if (typeof patch.defaultEngine === 'string') s.defaultEngine = patch.defaultEngine.slice(0, 64).trim() || 'google';
   if (typeof patch.clickBadge === 'boolean') s.clickBadge = patch.clickBadge;
   saveData(data);
+  recordActivity('settings.update', '', { fields: Object.keys(patch) });
   return { allViewMode: s.allViewMode, cardSize: s.cardSize, siteName: s.siteName, siteLogo: s.siteLogo, defaultEngine: s.defaultEngine, clickBadge: s.clickBadge };
 }
 
@@ -339,15 +358,118 @@ function saveClickStats(store: ClickStore): void {
 }
 
 // Record one click on (cardId, day) and return the card's fresh today/total
-// so the client can reconcile its optimistic badge bump.
-export function recordClick(cardId: string, day: string): { today: number; total: number } {
+// so the client can reconcile its optimistic badge bump. Also appends a raw
+// event (exact timestamp + entry source) for future stats; the event write is
+// best-effort and never blocks the existing aggregate counter.
+export function recordClick(
+  cardId: string,
+  day: string,
+  event?: { clickedAt?: string; source?: ClickSource }
+): { today: number; total: number } {
   const store = loadClickStats();
   const days = store[cardId] ?? (store[cardId] = {});
   days[day] = (days[day] ?? 0) + 1;
   let total = 0;
   for (const n of Object.values(days)) total += n;
   saveClickStats(store);
+  try {
+    const events = loadStatsEvents();
+    events.clicks.push({
+      cardId,
+      clickedAt: event?.clickedAt ?? new Date().toISOString(),
+      day,
+      source: event?.source ?? 'card',
+    });
+    saveStatsEvents(events);
+  } catch (e) {
+    console.error('Failed to record click event (non-fatal):', String(e));
+  }
   return { today: days[day], total };
+}
+
+// ── Raw event feeds (click events / searches / activity log) ───────────────
+// Stored apart from both data.json and click-stats.json in stats-events.json.
+// These are append-only facts used by future stats panels; failed writes are
+// non-fatal for activity/search tracking and never affect bookmark data.
+interface StatsEventStore {
+  clicks: ClickEvent[];
+  searches: SearchEvent[];
+  activities: ActivityEvent[];
+}
+
+let statsEventCache: StatsEventStore | null = null;
+
+function getStatsEventsPath(): string {
+  return resolve(getDataDir(), 'stats-events.json');
+}
+
+function emptyStatsEvents(): StatsEventStore {
+  return { clicks: [], searches: [], activities: [] };
+}
+
+function loadStatsEvents(): StatsEventStore {
+  if (statsEventCache) return statsEventCache;
+  ensureDataDir();
+  const path = getStatsEventsPath();
+  if (!existsSync(path)) {
+    statsEventCache = emptyStatsEvents();
+    return statsEventCache;
+  }
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf-8')) as Partial<StatsEventStore>;
+    statsEventCache = {
+      clicks: Array.isArray(raw.clicks) ? raw.clicks : [],
+      searches: Array.isArray(raw.searches) ? raw.searches : [],
+      activities: Array.isArray(raw.activities) ? raw.activities : [],
+    };
+  } catch {
+    statsEventCache = emptyStatsEvents();
+  }
+  return statsEventCache;
+}
+
+function saveStatsEvents(store: StatsEventStore): void {
+  ensureDataDir();
+  statsEventCache = store;
+  writeFileAtomic.sync(getStatsEventsPath(), JSON.stringify(store), 'utf-8');
+}
+
+export function recordSearch(event: SearchEvent): void {
+  try {
+    const events = loadStatsEvents();
+    events.searches.push(event);
+    saveStatsEvents(events);
+  } catch (e) {
+    console.error('Failed to record search event (non-fatal):', String(e));
+  }
+}
+
+export function recordActivity(kind: string, targetId = '', meta: Record<string, unknown> | string = ''): void {
+  try {
+    const events = loadStatsEvents();
+    events.activities.push({
+      kind,
+      targetId,
+      meta: typeof meta === 'string' ? meta : JSON.stringify(meta),
+      createdAt: new Date().toISOString(),
+    });
+    saveStatsEvents(events);
+  } catch (e) {
+    console.error('Failed to record activity event (non-fatal):', String(e));
+  }
+}
+
+function recentOf<T>(rows: T[], limit: number): T[] {
+  return rows.slice(-limit).reverse();
+}
+
+export function getStatsEvents(limit = 5000): StatsEvents {
+  const events = loadStatsEvents();
+  return {
+    clicks: recentOf(events.clicks, limit),
+    searches: recentOf(events.searches, limit),
+    activities: recentOf(events.activities, limit),
+  };
 }
 
 // Flatten the store into the same row shape the Worker's GET /api/stats/clicks
@@ -475,6 +597,7 @@ export function importData(raw: unknown): { ok: true; settings: ViewSettings } |
 
   // Persist settings through updateSettings so defaults/validation apply.
   const settings = updateSettings(parsed.settings);
+  recordActivity('data.import', '', { categories: parsed.categories.length, bookmarks: parsed.bookmarks.length });
   return { ok: true, settings };
 }
 
@@ -561,6 +684,7 @@ export function importHtmlData(
     data.categories = categories;
     data.bookmarks = bookmarks;
     saveData(data);
+    recordActivity('data.import_html', '', { mode, categories: categories.length, bookmarks: bookmarks.length });
     return { ok: true, settings: getSettings() };
   }
 
@@ -594,5 +718,6 @@ export function importHtmlData(
   parsed.unfiled.forEach((b) => data.bookmarks.push(toBookmark(b, '', nextSort(''))));
 
   saveData(data);
+  recordActivity('data.import_html', '', { mode, categories: data.categories.length, bookmarks: data.bookmarks.length });
   return { ok: true, settings: getSettings() };
 }

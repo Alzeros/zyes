@@ -3,6 +3,7 @@
   import EngineSwitcher from './EngineSwitcher.svelte';
   import Icon from '@iconify/svelte';
   import { getSearchEngineIcon } from '../lib/utils';
+  import { reportSearch } from '../lib/api';
   import { t } from '../lib/i18n';
 
   let { searchEngines, lang, defaultEngine }: { searchEngines: SearchEngine[]; lang: string; defaultEngine: string } = $props();
@@ -44,6 +45,7 @@
 
   function doSearch() {
     if (!query.trim() || !activeEngine) return;
+    reportSearch(activeEngine.id, query);
     const url = activeEngine.url.replace('{query}', encodeURIComponent(query.trim()));
     window.open(url, '_blank', 'noopener,noreferrer');
   }

@@ -14,6 +14,7 @@ export async function dataRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/export', async (_request, reply) => {
     const snapshot = store.buildExport();
     const date = snapshot.exportedAt.slice(0, 10);
+    store.recordActivity('data.export');
     reply.header('Content-Type', 'application/json; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="zyes-export-${date}.json"`);
     return reply.send(snapshot);
@@ -22,6 +23,7 @@ export async function dataRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/export-html', async (_request, reply) => {
     const data = store.getData();
     const html = buildNetscape({ categories: data.categories, bookmarks: data.bookmarks });
+    store.recordActivity('data.export_html');
     // Date for the filename — use current time (the snapshot reflects "now").
     const date = new Date().toISOString().slice(0, 10);
     reply.header('Content-Type', 'text/html; charset=utf-8');

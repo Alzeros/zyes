@@ -1,6 +1,6 @@
 ﻿import { getToken, maybeRefresh, refreshToken, forceLogout } from './auth';
 import { API_BASE as BASE } from './base';
-import type { ApiResponse, ApiError } from './types';
+import type { ApiResponse, ApiError, ClickSource } from './types';
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   // Proactively renew the token if it is inside the refresh window (see
@@ -83,17 +83,47 @@ export function dayKey(d: Date = new Date()): string {
 // the caller, and survives the page unloading on openTarget='self' jumps
 // (keepalive:true lets the request outlive the document). A dropped report
 // only loses one count — stats are best-effort by design.
-export function reportClick(cardId: string): void {
+export function reportClick(cardId: string, source: ClickSource = 'card'): void {
   const token = getToken();
   if (!token) return;
+  const now = new Date();
   try {
     void fetch(`${BASE}/api/stats/click`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ cardId, day: dayKey() }),
+      body: JSON.stringify({
+        cardId,
+        day: dayKey(now),
+        clickedAt: now.toISOString(),
+        source,
+      }),
       keepalive: true,
     }).catch(() => {});
   } catch {
     // Stats are best-effort; never let reporting break a click.
+  }
+}
+
+// Fire-and-forget search report: records which engine was used and the query.
+// Called right before opening the search engine URL; failures are silent.
+export function reportSearch(engineId: string, query: string): void {
+  const token = getToken();
+  const q = query.trim();
+  if (!token || !engineId || !q) return;
+  const now = new Date();
+  try {
+    void fetch(`${BASE}/api/stats/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        engineId,
+        query: q.slice(0, 500),
+        day: dayKey(now),
+        searchedAt: now.toISOString(),
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Search reporting must never block opening the search URL.
   }
 }

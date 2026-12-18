@@ -156,6 +156,18 @@ function parseImportPayload(
 export class Db {
   constructor(private readonly db: D1Database) {}
 
+  // ── Activity log (best-effort, never breaks the main mutation) ──────────
+  async recordActivity(kind: string, targetId = '', meta: Record<string, unknown> | string = ''): Promise<void> {
+    try {
+      await this.db
+        .prepare('INSERT INTO activity_events (kind, target_id, meta, created_at) VALUES (?, ?, ?, ?)')
+        .bind(kind, targetId, typeof meta === 'string' ? meta : JSON.stringify(meta), new Date().toISOString())
+        .run();
+    } catch (e) {
+      console.error('Failed to record activity event (non-fatal):', String(e));
+    }
+  }
+
   async allBookmarks(): Promise<Bookmark[]> {
     const { results } = await this.db.prepare('SELECT * FROM bookmarks ORDER BY sort_order ASC').all<BookmarkRow>();
     return results.map(mapBookmark);
@@ -181,6 +193,7 @@ export class Db {
       )
       .bind(id, b.categoryId, b.title, b.url, b.description, b.icon, b.openTarget, b.displayMode, b.sortOrder, b.createdAt, b.updatedAt)
       .run();
+    await this.recordActivity('bookmark.add', id, { categoryId: b.categoryId });
     return { ...b, id };
   }
 
@@ -203,11 +216,13 @@ export class Db {
     if (cols.length <= 1) return this.bookmark(id); // only updated_at changed
     vals.push(id);
     await this.db.prepare(`UPDATE bookmarks SET ${cols.join(', ')} WHERE id = ?`).bind(...vals).run();
+    await this.recordActivity('bookmark.update', id, { fields: Object.keys(patch) });
     return this.bookmark(id);
   }
 
   async deleteBookmark(id: string): Promise<boolean> {
     const { meta: { changes = 0 } = {} } = await this.db.prepare('DELETE FROM bookmarks WHERE id = ?').bind(id).run();
+    if (changes > 0) await this.recordActivity('bookmark.delete', id);
     return changes > 0;
   }
 
@@ -226,6 +241,7 @@ export class Db {
       .prepare('INSERT INTO categories (id, name, icon, sort_order, display_mode, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(id, c.name, c.icon, c.sortOrder, c.displayMode, c.createdAt)
       .run();
+    await this.recordActivity('category.add', id);
     return { ...c, id };
   }
 
@@ -239,6 +255,7 @@ export class Db {
     if (!cols.length) return this.category(id);
     vals.push(id);
     await this.db.prepare(`UPDATE categories SET ${cols.join(', ')} WHERE id = ?`).bind(...vals).run();
+    await this.recordActivity('category.update', id, { fields: Object.keys(patch) });
     return this.category(id);
   }
 
@@ -252,6 +269,7 @@ export class Db {
     batch.push(this.db.prepare('DELETE FROM categories WHERE id = ?').bind(id));
     const res = await this.db.batch(batch);
     const deleted = res.at(-1)?.meta.changes ?? 0;
+    if (deleted > 0) await this.recordActivity('category.delete', id, { strategy });
     return deleted > 0;
   }
 
@@ -270,6 +288,7 @@ export class Db {
     if (!cols.length) return (await this.allEngines()).find((e) => e.id === id) ?? null;
     vals.push(id);
     await this.db.prepare(`UPDATE search_engines SET ${cols.join(', ')} WHERE id = ?`).bind(...vals).run();
+    await this.recordActivity('engine.update', id, { fields: Object.keys(patch) });
     return (await this.allEngines()).find((e) => e.id === id) ?? null;
   }
   // Bulk-apply engine active state + default engine in one call. Used by the
@@ -289,7 +308,10 @@ export class Db {
         this.db.prepare(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind('default_engine', defaultEngine)
       );
     }
-    if (batch.length) await this.db.batch(batch);
+    if (batch.length) {
+      await this.db.batch(batch);
+      await this.recordActivity('engines.update', '', { count: engines.length, hasDefaultEngine: defaultEngine !== undefined });
+    }
   }
 
   async getDefaultEngine(): Promise<string> {
@@ -302,12 +324,15 @@ export class Db {
 
   // ── Bulk reorders / reassign (D1 batch for atomicity + throughput) ────────
   async reorderBookmarks(items: { id: string; sortOrder: number }[]): Promise<void> {
+    if (!items.length) return;
     await this.db.batch(
       items.map((it) => this.db.prepare('UPDATE bookmarks SET sort_order = ? WHERE id = ?').bind(it.sortOrder, it.id))
     );
+    await this.recordActivity('bookmark.reorder', '', { count: items.length });
   }
 
   async reassignBookmarks(items: { id: string; categoryId: string; sortOrder: number }[]): Promise<void> {
+    if (!items.length) return;
     await this.db.batch(
       items.map((it) =>
         this.db
@@ -315,12 +340,15 @@ export class Db {
           .bind(it.categoryId, it.sortOrder, it.id)
       )
     );
+    await this.recordActivity('bookmark.reassign', '', { count: items.length });
   }
 
   async reorderCategories(items: { id: string; sortOrder: number }[]): Promise<void> {
+    if (!items.length) return;
     await this.db.batch(
       items.map((it) => this.db.prepare('UPDATE categories SET sort_order = ? WHERE id = ?').bind(it.sortOrder, it.id))
     );
+    await this.recordActivity('category.reorder', '', { count: items.length });
   }
 
   // ── Meta + settings (key/value rows) ───────────────────────────────────────
@@ -479,6 +507,7 @@ export class Db {
     await this.db.batch(sBatch);
 
     const settings = await this.getSettingsData();
+    await this.recordActivity('data.import', '', { categories: parsed.categories.length, bookmarks: parsed.bookmarks.length });
     return { ok: true, settings };
   }
 
@@ -570,6 +599,7 @@ export class Db {
       });
       await this.db.batch(stmts);
       const settings = await this.getSettingsData();
+      await this.recordActivity('data.import_html', '', { mode, categories: parsed.categories.length, bookmarks: totalBookmarks });
       return { ok: true, settings };
     }
 
@@ -626,6 +656,7 @@ export class Db {
     if (stmts.length) await this.db.batch(stmts);
 
     const settings = await this.getSettingsData();
+    await this.recordActivity('data.import_html', '', { mode, categories: parsed.categories.length, bookmarks: totalBookmarks });
     return { ok: true, settings };
   }
 

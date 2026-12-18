@@ -71,6 +71,9 @@ export function settingsRoutes(): Hono<{ Bindings: Env }> {
     if (defaultEngine !== undefined) await db.setDefaultEngine(defaultEngine);
     if (clickBadge !== undefined) await db.setClickBadge(clickBadge);
 
+    const fields = Object.keys(body ?? {}).filter((k) => (body as Record<string, unknown>)[k] !== undefined);
+    if (fields.length) await db.recordActivity('settings.update', '', { fields });
+
     // Return the full merged settings so the client can update local state from one source.
     const settings = await db.getSettingsData();
     return c.json({ ok: true, data: settings });

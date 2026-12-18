@@ -13,7 +13,9 @@ export function dataRoutes(): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
 
   app.get('/export', async (c) => {
-    const snapshot = await dbOf(c.env).buildExport();
+    const db = dbOf(c.env);
+    const snapshot = await db.buildExport();
+    await db.recordActivity('data.export');
     const date = snapshot.exportedAt.slice(0, 10);
     c.header('Content-Type', 'application/json; charset=utf-8');
     c.header('Content-Disposition', `attachment; filename="zyes-export-${date}.json"`);
@@ -24,6 +26,7 @@ export function dataRoutes(): Hono<{ Bindings: Env }> {
     const db = dbOf(c.env);
     const [categories, bookmarks] = await Promise.all([db.allCategories(), db.allBookmarks()]);
     const html = buildNetscape({ categories, bookmarks });
+    await db.recordActivity('data.export_html');
     const date = new Date().toISOString().slice(0, 10);
     c.header('Content-Type', 'text/html; charset=utf-8');
     c.header('Content-Disposition', `attachment; filename="zyes-bookmarks-${date}.html"`);

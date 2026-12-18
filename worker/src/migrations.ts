@@ -35,7 +35,7 @@ export interface Migration {
 
 // The schema version the CURRENT code expects. Bump this when appending a
 // migration. Stored in meta.schema_version after a successful run.
-export const TARGET_SCHEMA_VERSION = 6;
+export const TARGET_SCHEMA_VERSION = 7;
 
 // D1 EXEC gotcha: `db.exec(sql)` only accepts statements delimited by newlines
 // and chokes on multi-line single statements (it splits on \n and tries each
@@ -258,6 +258,50 @@ export const MIGRATIONS: Migration[] = [
       results.push(
         await safeExec(db, `CREATE INDEX IF NOT EXISTS idx_click_stats_day ON click_stats(day)`)
       );
+      const failed = results.filter((r) => !r.ok);
+      return {
+        ok: failed.length === 0,
+        error: failed.length ? failed.map((r) => r.error).join('; ') : undefined,
+      };
+    },
+  },
+  {
+    v: 7,
+    desc: 'stats event tracking: click_events + search_events + activity_events',
+    run: async (db) => {
+      const results: { ok: boolean; error?: string }[] = [];
+      const stmts = [
+        `CREATE TABLE IF NOT EXISTS click_events (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          card_id    TEXT NOT NULL,
+          clicked_at TEXT NOT NULL,
+          day        TEXT NOT NULL,
+          source     TEXT NOT NULL DEFAULT 'card'
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_click_events_day ON click_events(day)`,
+        `CREATE INDEX IF NOT EXISTS idx_click_events_card ON click_events(card_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_click_events_at ON click_events(clicked_at)`,
+        `CREATE TABLE IF NOT EXISTS search_events (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          engine_id   TEXT NOT NULL,
+          query       TEXT NOT NULL,
+          day         TEXT NOT NULL,
+          searched_at TEXT NOT NULL
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_search_events_day ON search_events(day)`,
+        `CREATE INDEX IF NOT EXISTS idx_search_events_engine ON search_events(engine_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_search_events_at ON search_events(searched_at)`,
+        `CREATE TABLE IF NOT EXISTS activity_events (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          kind       TEXT NOT NULL,
+          target_id  TEXT NOT NULL DEFAULT '',
+          meta       TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_activity_events_kind ON activity_events(kind)`,
+        `CREATE INDEX IF NOT EXISTS idx_activity_events_at ON activity_events(created_at)`,
+      ];
+      for (const s of stmts) results.push(await safeExec(db, s));
       const failed = results.filter((r) => !r.ok);
       return {
         ok: failed.length === 0,
