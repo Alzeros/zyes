@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Bookmark, Category, ClickStatRow, SearchEngine } from '../lib/types';
+  import type { Bookmark, Category, ClickStatRow, SearchEngine, StatsEvents } from '../lib/types';
   import SearchBar from './SearchBar.svelte';
   import AboutModal from './AboutModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
@@ -18,6 +18,7 @@
     clickBadge,
     defaultEngine,
     statsRows,
+    statsEvents,
     todayKey,
     bookmarks,
     categories,
@@ -39,6 +40,7 @@
     clickBadge: boolean;
     defaultEngine: string;
     statsRows: ClickStatRow[];
+    statsEvents: StatsEvents;
     todayKey: string;
     bookmarks: Bookmark[];
     categories: Category[];
@@ -254,6 +256,7 @@
   <StatsModal
     {lang}
     {statsRows}
+    {statsEvents}
     {todayKey}
     {bookmarks}
     {categories}

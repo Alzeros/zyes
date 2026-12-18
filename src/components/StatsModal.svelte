@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
   import { trapFocus } from '../lib/utils';
-  import type { Bookmark, Category, ClickStatRow } from '../lib/types';
+  import type { Bookmark, Category, ClickStatRow, StatsEvents } from '../lib/types';
   import StatsPanel from './StatsPanel.svelte';
 
   // Standalone stats window, opened from the header chart button. Kept apart
@@ -11,6 +11,7 @@
   let {
     lang,
     statsRows,
+    statsEvents,
     todayKey,
     bookmarks,
     categories,
@@ -19,6 +20,7 @@
   }: {
     lang: string;
     statsRows: ClickStatRow[];
+    statsEvents: StatsEvents;
     todayKey: string;
     bookmarks: Bookmark[];
     categories: Category[];
@@ -66,7 +68,7 @@
 
     <!-- Body -->
     <div class="flex-1 overflow-y-auto p-6 min-h-0 thin-scroll">
-      <StatsPanel {statsRows} {todayKey} {bookmarks} {categories} />
+      <StatsPanel {statsRows} {statsEvents} {todayKey} {bookmarks} {categories} />
     </div>
   </div>
 </div>

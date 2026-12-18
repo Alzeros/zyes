@@ -1,7 +1,8 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
   import { dayKey } from '../lib/api';
-  import type { Bookmark, Category, ClickStatRow } from '../lib/types';
+  import type { Bookmark, Category, ClickStatRow, StatsEvents } from '../lib/types';
+  import StatsProfile from './StatsProfile.svelte';
 
   // Read-only view over the click-stats feed. All aggregation is derived:
   // the parent (App) owns the rows and refreshes them via onrefreshStats
@@ -11,11 +12,13 @@
   // modal is left open across midnight.
   let {
     statsRows,
+    statsEvents = { clicks: [], searches: [], activities: [] },
     todayKey,
     bookmarks,
     categories,
   }: {
     statsRows: ClickStatRow[];
+    statsEvents?: StatsEvents;
     todayKey: string;
     bookmarks: Bookmark[];
     categories: Category[];
@@ -364,3 +367,12 @@
     </div>
   </section>
 {/if}
+
+<StatsProfile
+  clickEvents={statsEvents.clicks}
+  searchEvents={statsEvents.searches}
+  activityEvents={statsEvents.activities}
+  {bookmarks}
+  {categories}
+  everClickedCount={activeCards}
+/>

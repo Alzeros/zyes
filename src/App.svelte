@@ -4,7 +4,7 @@
   import { api, dayKey, reportClick } from './lib/api';
   import { API_BASE } from './lib/base';
   import { getLang, toggleLang } from './lib/i18n';
-  import type { Bookmark, Category, ClickStatRow, SearchEngine, ViewSettings } from './lib/types';
+  import type { Bookmark, Category, ClickStatRow, SearchEngine, StatsEvents, ViewSettings } from './lib/types';
   import LoginScreen from './components/LoginScreen.svelte';
   import Header from './components/Header.svelte';
   import CategorySidebar from './components/CategorySidebar.svelte';
@@ -48,6 +48,7 @@
   // pre-aggregated maps) so the settings panel's heatmap/top-list can slice
   // the same state without a second fetch.
   let clickRows = $state<ClickStatRow[]>([]);
+  let statsEvents = $state<StatsEvents>({ clicks: [], searches: [], activities: [] });
   let todayKey = $state(dayKey());
 
   // Check if calendar day has rolled over across midnight; if so, update
@@ -128,11 +129,22 @@
     if (statsRefreshPromise) return statsRefreshPromise;
     statsRefreshPromise = (async () => {
       try {
-        const { rows } = await api.get<{ rows: ClickStatRow[] }>('/api/stats/clicks');
-        clickRows = rows;
-        todayKey = dayKey();
-      } catch (err) {
-        console.error('Failed to fetch click stats:', err);
+        const [clicksResult, eventsResult] = await Promise.allSettled([
+          api.get<{ rows: ClickStatRow[] }>('/api/stats/clicks'),
+          api.get<StatsEvents>('/api/stats/events?limit=5000'),
+        ]);
+        if (clicksResult.status === 'fulfilled') {
+          clickRows = clicksResult.value.rows;
+          todayKey = dayKey();
+        } else {
+          console.error('Failed to fetch click stats:', clicksResult.reason);
+        }
+        if (eventsResult.status === 'fulfilled') {
+          statsEvents = eventsResult.value;
+        } else {
+          // Older backends may not expose /events; keep existing stats usable.
+          console.error('Failed to fetch stats events:', eventsResult.reason);
+        }
       } finally {
         statsRefreshPromise = null;
       }
@@ -326,6 +338,7 @@
     paletteOpen = false;
     viewSettings = { allViewMode: 'detail', cardSize: 'md', siteName: 'zyes', siteLogo: '', defaultEngine: 'google', clickBadge: true };
     clickRows = [];
+    statsEvents = { clicks: [], searches: [], activities: [] };
     didInitialFetch = false;
   }
 
@@ -587,6 +600,7 @@
       clickBadge={showClickBadge}
       defaultEngine={viewSettings.defaultEngine}
       statsRows={clickRows}
+      {statsEvents}
       {todayKey}
       {bookmarks}
       {categories}
