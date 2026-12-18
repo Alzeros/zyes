@@ -53,7 +53,11 @@ app.use('/api/*', async (c, next) => {
   }
   const path = c.req.path;
   const isInit = path === '/api/init' || path.startsWith('/api/init/');
-  if (!schemaOk && !isInit) {
+  // Login never touches D1 (password + JWT both come from env), so it must
+  // stay reachable when a migration fails — otherwise nobody can obtain the
+  // token needed by POST /api/init to retry the migration.
+  const bypassSchemaFailure = isInit || path === '/api/auth/login';
+  if (!schemaOk && !bypassSchemaFailure) {
     return c.json({ ok: false, error: 'Database schema is not ready', code: 'SCHEMA_NOT_READY', data: { detail: schemaError } }, 503);
   }
   if (isPublic(c.req.method, path)) return next();

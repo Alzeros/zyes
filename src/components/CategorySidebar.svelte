@@ -65,9 +65,19 @@
     contextMenu = { category: cat, x, y };
   }
 
+  function menuPoint(e: MouseEvent): { x: number; y: number } {
+    // contextmenu events have detail === 0 even for real right-clicks, so
+    // only the coordinates decide whether this was a keyboard activation.
+    if (e.clientX !== 0 || e.clientY !== 0) return { x: e.clientX, y: e.clientY };
+    // Keyboard-triggered clicks report (0,0); anchor to the element instead.
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return { x: rect.left, y: rect.bottom };
+  }
+
   function handleContextMenu(e: MouseEvent, cat: Category) {
     e.preventDefault();
-    openCategoryMenu(cat, e.clientX, e.clientY);
+    const p = menuPoint(e);
+    openCategoryMenu(cat, p.x, p.y);
   }
 
   // Keyboard equivalent of right-click: ContextMenu key or Shift+F10 on a
@@ -157,7 +167,7 @@
           </button>
           <button
             type="button"
-            onclick={(e) => openCategoryMenu(cat, e.clientX, e.clientY)}
+            onclick={(e) => { const p = menuPoint(e); openCategoryMenu(cat, p.x, p.y); }}
             aria-label={t('sidebar.more')}
             class="shrink-0 p-1 rounded-lg text-text-secondary/50 dark:text-text-secondary-dark/50 hover:text-text dark:hover:text-text-dark hover:bg-bg dark:hover:bg-bg-dark opacity-0 group-hover/cat:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer"
           >

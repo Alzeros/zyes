@@ -9,7 +9,11 @@ export function authRoutes(): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
 
   app.post('/login', async (c) => {
-    const { password } = await c.req.json<{ password: string }>();
+    const body = await c.req.json().catch(() => null);
+    const password = body && typeof body === 'object' ? (body as { password?: unknown }).password : undefined;
+    if (typeof password !== 'string' || !password) {
+      return c.json({ ok: false, error: 'password is required', code: 'BAD_REQUEST' }, 400);
+    }
     const stored = c.env.ZYES_PASSWORD;
     if (!stored) {
       return c.json(

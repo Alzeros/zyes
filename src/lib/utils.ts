@@ -193,6 +193,9 @@ export function trapFocus(node: HTMLElement): { destroy(): void } {
   const selector =
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const focusable = () => Array.from(node.querySelectorAll<HTMLElement>(selector))
+    // Backdrops carry tabindex="-1" but still match "button" in the selector;
+    // without this filter focus lands on the full-screen closer.
+    .filter((el) => el.getAttribute('tabindex') !== '-1' && el.tabIndex >= 0)
     .filter((el) => el.offsetParent !== null || el === document.activeElement);
 
   queueMicrotask(() => {

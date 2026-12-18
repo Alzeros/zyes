@@ -18,6 +18,12 @@
   } = $props();
 
   let menuEl: HTMLDivElement;
+  // Remember what was focused before the menu stole focus so closing it
+  // returns the keyboard user to the card/row/button that opened it.
+  let opener: HTMLElement | null = null;
+  // True when focus moved to another interactive control outside the menu:
+  // in that case cleanup must not yank focus back to the opener.
+  let focusMovedOutside = false;
 
   // Clamp the menu inside the viewport so it never overflows near edges.
   let pos = $derived.by(() => {
@@ -35,6 +41,34 @@
   }
 
   $effect(() => {
+    if (!opener) opener = document.activeElement as HTMLElement | null;
+    const items = () => Array.from(menuEl?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    // Keyboard-opened menus must take focus; otherwise Enter keeps activating
+    // the card/row that opened them and Tab wanders off leaving the menu open.
+    queueMicrotask(() => items()[0]?.focus());
+
+    function onMenuKeydown(e: KeyboardEvent) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const list = items();
+        if (!list.length) return;
+        const active = list.indexOf(document.activeElement as HTMLButtonElement);
+        const next = e.key === 'ArrowDown'
+          ? (active + 1) % list.length
+          : (active - 1 + list.length) % list.length;
+        list[next].focus();
+      } else if (e.key === 'Tab') {
+        onclose();
+      }
+    }
+
+    function onFocusOut(e: FocusEvent) {
+      const next = e.relatedTarget as Node | null;
+      if (next && menuEl?.contains(next)) return;
+      if (next) focusMovedOutside = true;
+      onclose();
+    }
+
     function onClick(e: MouseEvent) {
       if (!menuEl?.contains(e.target as Node)) onclose();
     }
@@ -47,11 +81,18 @@
       document.addEventListener('contextmenu', onContext);
       document.addEventListener('keydown', handleKey);
     }, 0);
+    menuEl?.addEventListener('keydown', onMenuKeydown);
+    menuEl?.addEventListener('focusout', onFocusOut);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('click', onClick);
       document.removeEventListener('contextmenu', onContext);
       document.removeEventListener('keydown', handleKey);
+      menuEl?.removeEventListener('keydown', onMenuKeydown);
+      menuEl?.removeEventListener('focusout', onFocusOut);
+      const active = document.activeElement;
+      const focusStillHere = !active || active === document.body || menuEl?.contains(active);
+      if (!focusMovedOutside && focusStillHere && opener && document.contains(opener)) opener.focus();
     };
   });
 </script>
@@ -59,6 +100,7 @@
 <div
   bind:this={menuEl}
   style="left:{pos.left}px;top:{pos.top}px;transform-origin:top left"
+  role="menu"
   class="fixed z-[60] w-48 p-1.5 bg-surface/95 dark:bg-surface-dark/95 backdrop-blur-xl rounded-2xl border border-border/80 dark:border-border-dark/80 shadow-2xl shadow-black/10 dark:shadow-black/40 anim-pop-anchor-l"
 >
   {#each items as item}
@@ -66,6 +108,8 @@
       <div class="my-1 mx-1.5 h-px bg-border/70 dark:bg-border-dark/70"></div>
     {:else}
       <button
+        type="button"
+        role="menuitem"
         onclick={() => onselect(item.key)}
         class="w-full text-left px-3 py-2 text-[13px] font-medium rounded-xl transition-all cursor-pointer flex items-center justify-between {item.danger ? 'text-danger hover:bg-danger/10 active:bg-danger/15' : 'text-text dark:text-text-dark hover:bg-bg/80 dark:hover:bg-bg-dark/80 active:scale-[0.98]'}"
       >

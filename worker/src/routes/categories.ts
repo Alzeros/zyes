@@ -16,7 +16,10 @@ export function categoryRoutes(): Hono<{ Bindings: Env }> {
 
   // POST /api/categories
   app.post('/', async (c) => {
-    const body = await c.req.json<{ name: string; icon?: string; displayMode?: 'compact' | 'detail' }>();
+    const body = await c.req.json<{ name?: string; icon?: string; displayMode?: 'compact' | 'detail' }>();
+    if (typeof body?.name !== 'string' || !body.name.trim()) {
+      return c.json({ ok: false, error: 'name is required', code: 'BAD_REQUEST' }, 400);
+    }
     const db = dbOf(c.env);
     // Next sort index = current count (append at end), mirroring the server.
     const existing = await db.allCategories();

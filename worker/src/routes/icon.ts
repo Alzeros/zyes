@@ -19,13 +19,94 @@ import { tokenFromRequest, verifyQueryToken } from '../auth';
 // Cache API keys must be valid absolute URLs, so use a synthetic internal host.
 const CACHE_HOST = 'https://zyes.internal/icon';
 const CACHE_TTL = 30 * 24 * 60 * 60; // 30 days, in seconds (max-age header)
-// Guard the server-side favicon fetch against SSRF: only public http(s) hosts.
+// Guard the favicon proxy against SSRF. Literal addresses are fully parsed
+// (including IPv4-mapped IPv6) instead of matched by string prefix. DNS names
+// are intentionally not resolved here: the Worker cannot do arbitrary DNS.
+function parseIpv4(host: string): number[] | null {
+  const parts = host.split('.');
+  if (parts.length !== 4) return null;
+  const out: number[] = [];
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const n = Number(p);
+    if (n > 255) return null;
+    out.push(n);
+  }
+  return out;
+}
+
+function isPrivateIpv4(o: number[]): boolean {
+  const [a, b] = o;
+  return (
+    a === 0 || a === 10 || a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 192 && b === 0) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224 // multicast / reserved
+  );
+}
+
+function parseIpv6(raw: string): number[] | null {
+  let h = raw.replace(/^\[|\]$/g, '').toLowerCase();
+  const lastColon = h.lastIndexOf(':');
+  const tail = h.slice(lastColon + 1);
+  if (tail.includes('.')) {
+    const v4 = parseIpv4(tail);
+    if (!v4) return null;
+    h = h.slice(0, lastColon + 1) + ((v4[0] << 8) | v4[1]).toString(16) + ':' + ((v4[2] << 8) | v4[3]).toString(16);
+  }
+  const dbl = h.indexOf('::');
+  let groups: string[];
+  if (dbl >= 0) {
+    const left = h.slice(0, dbl).split(':').filter(Boolean);
+    const right = h.slice(dbl + 2).split(':').filter(Boolean);
+    if (left.length + right.length > 7) return null;
+    groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  } else {
+    groups = h.split(':').filter(Boolean);
+    if (groups.length !== 8) return null;
+  }
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  const bytes: number[] = [];
+  for (const g of groups) {
+    const n = parseInt(g, 16);
+    bytes.push(n >> 8, n & 0xff);
+  }
+  return bytes;
+}
+
+function isPrivateIpv6(b: number[]): boolean {
+  const a = b[0];
+  const c = b[1];
+  // NAT64 64:ff9b::/96 — embedded IPv4 is in the last 32 bits.
+  if (a === 0x00 && c === 0x64 && b[2] === 0xff && b[3] === 0x9b && b.slice(4, 10).every((x) => x === 0)) return true;
+  if (a === 0x20 && c === 0x02) return true; // 6to4 2002::/16
+  if (a === 0xfe && (c & 0xc0) === 0xc0) return true; // site-local fec0::/10
+  if (a === 0xff) return true; // multicast ff00::/8
+  if (a === 0xfc || a === 0xfd) return true; // ULA fc00::/7
+  if (a === 0xfe && (c & 0xc0) === 0x80) return true; // link-local fe80::/10
+  const zeroPrefix = b.slice(0, 10).every((x) => x === 0);
+  if (zeroPrefix) {
+    if (b[10] === 0xff && b[11] === 0xff) {
+      // IPv4-mapped ::ffff:a.b.c.d — inspect the embedded IPv4.
+      return isPrivateIpv4([b[12], b[13], b[14], b[15]]);
+    }
+    if (b[10] === 0 && b[11] === 0) return true; // ::, ::1, IPv4-compatible
+  }
+  return false;
+}
+
 function isBlockedIconHost(rawHost: string): boolean {
-  const h = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h === '::1') return true;
-  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (/^f[cd]00:/i.test(h) || /^fe80:/i.test(h)) return true;
+  const h = rawHost.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
+  const v4 = parseIpv4(h);
+  if (v4) return isPrivateIpv4(v4);
+  const v6 = parseIpv6(h);
+  if (v6) return isPrivateIpv6(v6);
   return false;
 }
 
@@ -94,10 +175,14 @@ export function iconRoutes(): Hono<{ Bindings: Env }> {
     for (const src of sources) {
       try {
         const up = await fetch(src, {
+          // Never follow a 3xx: the initial host check would be meaningless
+          // if the upstream could redirect us into a private network.
+          redirect: 'manual',
           // Let Cloudflare also cache the upstream response so repeated misses
         // before we store our own don't hammer the provider.
           cf: { cacheTtl: CACHE_TTL, cacheEverything: true },
         });
+        if (up.status >= 300 && up.status < 400) continue;
         if (!up.ok || up.status !== 200) continue;
         const contentType = up.headers.get('Content-Type') || 'image/x-icon';
         // A site's own /favicon.ico may 200 with an HTML body (SPA catch-all

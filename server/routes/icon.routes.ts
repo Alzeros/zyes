@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import { lookup } from 'node:dns/promises';
 
 // Node 20 ships a global `fetch` (undici-backed); no extra import needed.
 
@@ -14,14 +15,118 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 // (favicon set is bounded by the number of distinct bookmarked domains, small).
 
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-// Guard the server-side favicon fetch against SSRF: only public http(s) hosts.
-function isBlockedIconHost(rawHost: string): boolean {
-  const h = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h === '::1') return true;
-  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (/^f[cd]00:/i.test(h) || /^fe80:/i.test(h)) return true;
+// Guard the favicon proxy against SSRF. Literal addresses are fully parsed
+// (including IPv4-mapped IPv6) instead of matched by string prefix; domain
+// names are additionally resolved and checked before cache-miss fetches.
+function parseIpv4(host: string): number[] | null {
+  const parts = host.split('.');
+  if (parts.length !== 4) return null;
+  const out: number[] = [];
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const n = Number(p);
+    if (n > 255) return null;
+    out.push(n);
+  }
+  return out;
+}
+
+function isPrivateIpv4(o: number[]): boolean {
+  const [a, b] = o;
+  return (
+    a === 0 || a === 10 || a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 192 && b === 0) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224 // multicast / reserved
+  );
+}
+
+function parseIpv6(raw: string): number[] | null {
+  let h = raw.replace(/^\[|\]$/g, '').toLowerCase();
+  const lastColon = h.lastIndexOf(':');
+  const tail = h.slice(lastColon + 1);
+  if (tail.includes('.')) {
+    const v4 = parseIpv4(tail);
+    if (!v4) return null;
+    h = h.slice(0, lastColon + 1) + ((v4[0] << 8) | v4[1]).toString(16) + ':' + ((v4[2] << 8) | v4[3]).toString(16);
+  }
+  const dbl = h.indexOf('::');
+  let groups: string[];
+  if (dbl >= 0) {
+    const left = h.slice(0, dbl).split(':').filter(Boolean);
+    const right = h.slice(dbl + 2).split(':').filter(Boolean);
+    if (left.length + right.length > 7) return null;
+    groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  } else {
+    groups = h.split(':').filter(Boolean);
+    if (groups.length !== 8) return null;
+  }
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  const bytes: number[] = [];
+  for (const g of groups) {
+    const n = parseInt(g, 16);
+    bytes.push(n >> 8, n & 0xff);
+  }
+  return bytes;
+}
+
+function isPrivateIpv6(b: number[]): boolean {
+  const a = b[0];
+  const c = b[1];
+  // NAT64 64:ff9b::/96 — embedded IPv4 is in the last 32 bits.
+  if (a === 0x00 && c === 0x64 && b[2] === 0xff && b[3] === 0x9b && b.slice(4, 10).every((x) => x === 0)) return true;
+  if (a === 0x20 && c === 0x02) return true; // 6to4 2002::/16
+  if (a === 0xfe && (c & 0xc0) === 0xc0) return true; // site-local fec0::/10
+  if (a === 0xff) return true; // multicast ff00::/8
+  if (a === 0xfc || a === 0xfd) return true; // ULA fc00::/7
+  if (a === 0xfe && (c & 0xc0) === 0x80) return true; // link-local fe80::/10
+  const zeroPrefix = b.slice(0, 10).every((x) => x === 0);
+  if (zeroPrefix) {
+    if (b[10] === 0xff && b[11] === 0xff) {
+      // IPv4-mapped ::ffff:a.b.c.d — inspect the embedded IPv4.
+      return isPrivateIpv4([b[12], b[13], b[14], b[15]]);
+    }
+    if (b[10] === 0 && b[11] === 0) return true; // ::, ::1, IPv4-compatible
+  }
   return false;
+}
+
+function isBlockedIconHost(rawHost: string): boolean {
+  const h = rawHost.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
+  const v4 = parseIpv4(h);
+  if (v4) return isPrivateIpv4(v4);
+  const v6 = parseIpv6(h);
+  if (v6) return isPrivateIpv6(v6);
+  return false;
+}
+
+// A hostname can resolve to a private address even when its literal form is
+// public (nip.io / localtest.me / internal DNS). Check EVERY resolved address
+// before making the upstream request.
+async function isBlockedResolvedHost(host: string): Promise<boolean> {
+  // URL.hostname keeps the brackets on IPv6 literals, and dns.lookup rejects
+  // "[...]" with ENOTFOUND. Literal addresses were already classified by
+  // isBlockedIconHost (which also catches private IPv6), so no DNS needed.
+  const bare = host.replace(/\.$/, '').replace(/^\[|\]$/g, '');
+  if (parseIpv4(bare) || parseIpv6(bare)) return false;
+  try {
+    const addresses = await lookup(bare, { all: true });
+    if (!addresses.length) return true;
+    return addresses.some(({ address }) => {
+      const v4 = parseIpv4(address);
+      if (v4) return isPrivateIpv4(v4);
+      const v6 = parseIpv6(address);
+      return v6 ? isPrivateIpv6(v6) : true;
+    });
+  } catch {
+    return true; // DNS failure → fail closed
+  }
 }
 
 
@@ -46,7 +151,10 @@ const cache = new Map<string, CacheEntry>();
 async function fetchIcon(sources: string[]): Promise<{ buf: Buffer; contentType: string } | null> {
   for (const src of sources) {
     try {
-      const up = await fetch(src);
+      // Never follow redirects automatically: a 3xx could point straight at
+      // an internal service after the initial host check passed.
+      const up = await fetch(src, { redirect: 'manual' });
+      if (up.status >= 300 && up.status < 400) continue;
       if (!up.ok || up.status !== 200) continue;
       const contentType = up.headers.get('content-type') || 'image/x-icon';
       // A site's own /favicon.ico may 200 with an HTML body (SPA catch-all
@@ -96,6 +204,12 @@ export async function iconRoutes(fastify: FastifyInstance): Promise<void> {
       return reply
         .headers({ 'Content-Type': cached.contentType, 'Cache-Control': `public, max-age=${CACHE_TTL_MS / 1000}, immutable` })
         .send(cached.buf);
+    }
+
+    // Resolve DNS only on cache misses (keeps cached icon hits network-free),
+    // and fail closed if the hostname points at any private address.
+    if (await isBlockedResolvedHost(host)) {
+      return reply.status(400).send({ ok: false, error: 'Private or invalid URL host', code: 'BAD_REQUEST' });
     }
 
     const fetched = await fetchIcon(sources);

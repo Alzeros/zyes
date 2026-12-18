@@ -28,6 +28,12 @@ export function bookmarkRoutes(): Hono<{ Bindings: Env }> {
       openTarget?: 'new' | 'self';
       displayMode?: 'compact' | 'detail';
     }>();
+    if (typeof body?.title !== 'string' || !body.title.trim()) {
+      return c.json({ ok: false, error: 'title is required', code: 'BAD_REQUEST' }, 400);
+    }
+    if (typeof body?.url !== 'string' || !body.url) {
+      return c.json({ ok: false, error: 'url is required', code: 'BAD_REQUEST' }, 400);
+    }
     try {
       const parsedUrl = new URL(body.url);
       if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')

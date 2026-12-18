@@ -75,6 +75,9 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
+    // The card root is the keyboard target; keys from the nested "more"
+    // button must not also activate the bookmark.
+    if (e.target !== e.currentTarget) return;
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault();
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -91,29 +94,31 @@
     e.preventDefault();
     oncontext(e);
   }
+
+  // Keyboard-triggered clicks have clientX/clientY = 0; anchor the menu to
+  // the button's bounding box instead of the viewport's top-left corner.
+  function openMenuFromButton(e: MouseEvent) {
+    e.stopPropagation();
+    if (e.detail !== 0 && (e.clientX !== 0 || e.clientY !== 0)) {
+      oncontext(e);
+      return;
+    }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    oncontext(new MouseEvent('contextmenu', { clientX: rect.left, clientY: rect.bottom, bubbles: true }));
+  }
 </script>
 
 {#if displayMode === 'compact'}
-  <div
-    onclick={interactive ? openBookmark : undefined}
-    onkeydown={interactive ? handleKeydown : undefined}
-    oncontextmenu={interactive ? handleContext : undefined}
-    role={interactive ? 'button' : undefined}
-    tabindex={interactive ? 0 : undefined}
-    title={bookmark.url}
-    style="--i:{index}"
-    class="group relative {colSpan} {enterAnim && interactive ? 'card-enter' : ''} flex flex-col aspect-square bg-surface dark:bg-surface-dark rounded-2xl border border-border/80 dark:border-border-dark/80 transition-all duration-200 ease-out text-center select-none shadow-xs {interactive ? 'hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/50 hover:border-text/25 dark:hover:border-text-dark/25 hover:-translate-y-1 cursor-pointer' : ''}"
-  >
-      {#if interactive}
-        <button
-          type="button"
-          onclick={(e) => { e.stopPropagation(); oncontext(e); }}
-          aria-label={t('grid.more')}
-          class="absolute top-1.5 left-1.5 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-surface/90 dark:bg-surface-dark/90 border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer shadow-2xs"
-        >
-          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
-        </button>
-      {/if}
+  <div class="group relative {colSpan} {interactive ? 'hover:-translate-y-1' : ''} transition-transform duration-200 ease-out" style="--i:{index}">
+    <div
+      onclick={interactive ? openBookmark : undefined}
+      onkeydown={interactive ? handleKeydown : undefined}
+      oncontextmenu={interactive ? handleContext : undefined}
+      role={interactive ? 'button' : undefined}
+      tabindex={interactive ? 0 : undefined}
+      title={bookmark.url}
+      class="group relative {enterAnim && interactive ? 'card-enter' : ''} flex flex-col aspect-square bg-surface dark:bg-surface-dark rounded-2xl border border-border/80 dark:border-border-dark/80 transition-all duration-200 ease-out text-center select-none shadow-xs {interactive ? 'hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/50 hover:border-text/25 dark:hover:border-text-dark/25 cursor-pointer' : ''}"
+    >
     <!-- Today-clicks badge: Frosted Glass Micro-Pill with smooth Hover Reveal -->
     {#if interactive && clickToday > 0}
       <span
@@ -143,28 +148,30 @@
         {bookmark.title}
       </h3>
     </div>
+    </div>
+    {#if interactive}
+      <button
+        type="button"
+        onclick={openMenuFromButton}
+        onkeydown={(e) => e.stopPropagation()}
+        aria-label={t('grid.more')}
+        class="absolute top-1.5 left-1.5 z-20 w-6 h-6 flex items-center justify-center rounded-lg bg-surface/90 dark:bg-surface-dark/90 border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer shadow-2xs"
+      >
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
+      </button>
+    {/if}
   </div>
 {:else}
   <!-- Detail card: spans 2 columns -->
-  <div
-    onclick={interactive ? openBookmark : undefined}
-    onkeydown={interactive ? handleKeydown : undefined}
-    oncontextmenu={interactive ? handleContext : undefined}
-    role={interactive ? 'button' : undefined}
-    tabindex={interactive ? 0 : undefined}
-    style="--i:{index}"
-    class="group relative {colSpan} {enterAnim && interactive ? 'card-enter' : ''} {spec.detailPad} aspect-[2/1] bg-surface dark:bg-surface-dark rounded-2xl border border-border/80 dark:border-border-dark/80 transition-all duration-200 ease-out text-left select-none shadow-xs {interactive ? 'hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/50 hover:border-text/25 dark:hover:border-text-dark/25 hover:-translate-y-1 cursor-pointer' : ''}"
-  >
-      {#if interactive}
-        <button
-          type="button"
-          onclick={(e) => { e.stopPropagation(); oncontext(e); }}
-          aria-label={t('grid.more')}
-          class="absolute top-1.5 left-1.5 z-10 w-6 h-6 flex items-center justify-center rounded-lg bg-surface/90 dark:bg-surface-dark/90 border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer shadow-2xs"
-        >
-          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
-        </button>
-      {/if}
+  <div class="group relative {colSpan} {interactive ? 'hover:-translate-y-1' : ''} transition-transform duration-200 ease-out" style="--i:{index}">
+    <div
+      onclick={interactive ? openBookmark : undefined}
+      onkeydown={interactive ? handleKeydown : undefined}
+      oncontextmenu={interactive ? handleContext : undefined}
+      role={interactive ? 'button' : undefined}
+      tabindex={interactive ? 0 : undefined}
+      class="group relative {enterAnim && interactive ? 'card-enter' : ''} {spec.detailPad} aspect-[2/1] bg-surface dark:bg-surface-dark rounded-2xl border border-border/80 dark:border-border-dark/80 transition-all duration-200 ease-out text-left select-none shadow-xs {interactive ? 'hover:shadow-lg hover:shadow-black/5 dark:hover:shadow-black/50 hover:border-text/25 dark:hover:border-text-dark/25 cursor-pointer' : ''}"
+    >
     <!-- Full-title hover tooltip bubble for detail card -->
     <div class="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 z-30 opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-150 ease-out whitespace-nowrap">
       <div class="px-2.5 py-1 rounded-xl bg-surface/95 dark:bg-surface-dark/95 backdrop-blur-2xl border border-border/90 dark:border-border-dark/90 shadow-xl text-xs font-semibold text-text dark:text-text-dark max-w-[260px] truncate text-center">
@@ -196,6 +203,18 @@
       <p class="text-xs text-text-secondary dark:text-text-secondary-dark line-clamp-1 leading-relaxed">
         {bookmark.description}
       </p>
+    {/if}
+    </div>
+    {#if interactive}
+      <button
+        type="button"
+        onclick={openMenuFromButton}
+        onkeydown={(e) => e.stopPropagation()}
+        aria-label={t('grid.more')}
+        class="absolute top-1.5 left-1.5 z-20 w-6 h-6 flex items-center justify-center rounded-lg bg-surface/90 dark:bg-surface-dark/90 border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none transition-opacity cursor-pointer shadow-2xs"
+      >
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></svg>
+      </button>
     {/if}
   </div>
 {/if}
