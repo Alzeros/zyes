@@ -111,17 +111,24 @@ export function getInitialColor(name: string): string {
 }
 
 // A custom bookmark icon source: iconify (prefix "iconify:"), a remote image
-// URL, an auto favicon pinned to one proxy source (prefix "favicon:"), or none.
+// URL, an auto favicon pinned to one proxy source (prefix "favicon:"),
+// a name-generated badge, or none (full auto chain with generated fallback).
+export const GENERATED_ICON = 'generated';
+
 export type IconSource =
   | { kind: 'iconify'; name: string }     // e.g. "mdi:github"
   | { kind: 'image'; url: string }        // http(s) image URL
   | { kind: 'favicon'; source: string }   // auto favicon via ONE pinned proxy source
+  | { kind: 'generated' }                 // force the name-seeded generated badge
   | { kind: 'none' };                     // auto favicon (proxy chain, first hit wins)
 
 export function parseIcon(icon: string | null | undefined): IconSource {
   if (!icon) return { kind: 'none' };
   const v = icon.trim();
   if (!v) return { kind: 'none' };
+  if (v === GENERATED_ICON || v.startsWith(`${GENERATED_ICON}:`)) {
+    return { kind: 'generated' };
+  }
   if (v.startsWith('iconify:')) {
     const name = v.slice('iconify:'.length).trim();
     return name ? { kind: 'iconify', name } : { kind: 'none' };

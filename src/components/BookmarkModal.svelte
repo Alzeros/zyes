@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Bookmark, Category } from '../lib/types';
-  import { isValidUrl, parseIcon, parseCategoryIcon, trapFocus } from '../lib/utils';
+  import { isValidUrl, parseIcon, parseCategoryIcon, trapFocus, GENERATED_ICON } from '../lib/utils';
   import { ensureIcon, getIconBlobUrl } from '../lib/iconCache.svelte';
   import { t } from '../lib/i18n';
   import IconView from './IconView.svelte';
@@ -155,7 +155,9 @@
             <IconView source={previewSource} proxyUrl={url.trim() && isValidUrl(url.trim()) ? getIconBlobUrl(url.trim(), previewPinned) : ''} fallbackUrls={[]} fallbackUrl="" title={title.trim()} url={url.trim()} size="sm" />
           </div>
           <span class="flex-1 min-w-0 text-sm text-text-secondary dark:text-text-secondary-dark truncate">
-            {#if icon.trim()}
+            {#if icon.trim() === GENERATED_ICON}
+              <span class="text-text dark:text-text-dark font-medium">{t('modal.iconSourceGenerated')}</span>
+            {:else if icon.trim()}
               <span class="text-text dark:text-text-dark font-medium">{icon.trim()}</span>
             {:else}
               {t('modal.iconPickerCta')}

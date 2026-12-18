@@ -90,7 +90,7 @@
          the source's aspect ratio. The outer rounded-lg + overflow-hidden clips
          the image to the card's corner radius. -->
     <img src={source.url} alt="" decoding="async" class="object-contain w-full h-full" style={fill ? '' : 'padding: 2%'} />
-  {:else if !allFailed && tryList[sourceIdx]}
+  {:else if source.kind !== 'generated' && !allFailed && tryList[sourceIdx]}
     <!-- No loading="lazy": tryList[0] is usually a blob: URL from the local
          icon cache (instant, and some browsers defer-load blob: images
          unpredictably), and card icons sit in a small above-the-fold grid

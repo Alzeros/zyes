@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { isValidUrl, parseIcon, FAVICON_SOURCES_UI, trapFocus } from '../lib/utils';
+  import { isValidUrl, parseIcon, FAVICON_SOURCES_UI, trapFocus, GENERATED_ICON } from '../lib/utils';
+  import { getGeneratedSiteIcon } from '../lib/fallbackIcon';
   import { ensureIcon, getIconBlobUrl } from '../lib/iconCache.svelte';
   import Icon from '@iconify/svelte';
   import { t } from '../lib/i18n';
@@ -35,6 +36,7 @@
   // one source (?s=<id>) — needed because the auto chain takes the first 200,
   // and some providers answer 200 with a generated letter placeholder.
   let urlOk = $derived(!!url && isValidUrl(url));
+  let generatedSrc = $derived(getGeneratedSiteIcon(title, url));
   let autoBlob = $derived(urlOk ? getIconBlobUrl(url) : '');
   let sourceBlobs = $derived(
     Object.fromEntries(FAVICON_SOURCES_UI.map((s) => [s.id, urlOk ? getIconBlobUrl(url, s.id) : '']))
@@ -48,6 +50,7 @@
   // Which candidate is currently selected (derived from the parsed value so a
   // legacy direct-URL icon highlights its matching source too).
   let autoSelected = $derived(!icon.trim());
+  let generatedSelected = $derived(previewSource.kind === 'generated');
   let pinnedSelected = $derived(previewSource.kind === 'favicon' ? previewSource.source : '');
 
   function clearIcon() {
@@ -92,11 +95,13 @@
           <img src={previewSource.url} alt="" class="object-contain w-full h-full" style="padding:6%" />
         {:else if previewSource.kind === 'emoji'}
           <span class="text-2xl font-bold text-text dark:text-text-dark">{previewSource.char}</span>
+        {:else if previewSource.kind === 'generated'}
+          <img src={generatedSrc} alt="" class="object-cover w-full h-full" />
         {:else if autoBlob}
           <!-- Auto mode: show the proxied favicon the card will actually render. -->
           <img src={autoBlob} alt="" class="object-contain w-full h-full" style="padding:6%" />
         {:else}
-          <span class="text-2xl font-bold text-text dark:text-text-dark">{(title || 'N').charAt(0).toUpperCase()}</span>
+          <img src={generatedSrc} alt="" class="object-cover w-full h-full" />
         {/if}
       </div>
       <div class="flex-1 min-w-0">
@@ -124,7 +129,7 @@
     {#if urlOk}
       <div class="mb-6">
         <span class="block text-xs font-semibold uppercase tracking-wider text-text-secondary dark:text-text-secondary-dark mb-2.5">{t('modal.iconSourceTitle')}</span>
-        <div class="grid grid-cols-5 gap-2 w-full">
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 w-full">
           <button
             type="button"
             onclick={clearIcon}
@@ -139,6 +144,18 @@
               {/if}
             </span>
             <span class="text-[10px] sm:text-[11px] font-semibold leading-tight text-text-secondary dark:text-text-secondary-dark truncate w-full text-center tracking-tight">{t('modal.iconSourceAuto')}</span>
+          </button>
+
+          <button
+            type="button"
+            onclick={() => (icon = GENERATED_ICON)}
+            title={t('modal.iconSourceGenerated')}
+            class="rounded-2xl flex flex-col items-center gap-1.5 py-2 sm:py-2.5 px-1 sm:px-2 transition-all cursor-pointer {generatedSelected ? 'bg-surface dark:bg-surface-dark ring-2 ring-text dark:ring-text-dark shadow-xs' : 'bg-bg/70 dark:bg-bg-dark/70 border border-border/80 dark:border-border-dark/80 hover:bg-surface dark:hover:bg-surface-dark hover:border-text/30'}"
+          >
+            <span class="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center shrink-0 overflow-hidden rounded-lg">
+              <img src={generatedSrc} alt="" class="w-full h-full object-cover" />
+            </span>
+            <span class="text-[10px] sm:text-[11px] font-semibold leading-tight text-text-secondary dark:text-text-secondary-dark truncate w-full text-center tracking-tight">{t('modal.iconSourceGenerated')}</span>
           </button>
 
           {#each FAVICON_SOURCES_UI as s (s.id)}
