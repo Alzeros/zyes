@@ -48,7 +48,6 @@
   // than the card.
   let previewSource = $derived(parseIcon(icon.trim()));
   let previewPinned = $derived(previewSource.kind === 'favicon' ? previewSource.source : '');
-  let previewTitle = $derived(title.trim() || url.trim() || '');
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();

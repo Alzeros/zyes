@@ -16,9 +16,19 @@ export function categoryRoutes(): Hono<{ Bindings: Env }> {
 
   // POST /api/categories
   app.post('/', async (c) => {
-    const body = await c.req.json<{ name?: string; icon?: string; displayMode?: 'compact' | 'detail' }>();
-    if (typeof body?.name !== 'string' || !body.name.trim()) {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return c.json({ ok: false, error: 'Invalid JSON body', code: 'BAD_REQUEST' }, 400);
+    }
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) {
       return c.json({ ok: false, error: 'name is required', code: 'BAD_REQUEST' }, 400);
+    }
+    if (body.displayMode !== undefined && body.displayMode !== 'compact' && body.displayMode !== 'detail') {
+      return c.json({ ok: false, error: 'Invalid displayMode', code: 'INVALID_MODE' }, 400);
+    }
+    if (body.icon !== undefined && typeof body.icon !== 'string') {
+      return c.json({ ok: false, error: 'Invalid icon', code: 'BAD_REQUEST' }, 400);
     }
     const db = dbOf(c.env);
     // Next sort index = current count (append at end), mirroring the server.
@@ -26,8 +36,8 @@ export function categoryRoutes(): Hono<{ Bindings: Env }> {
     const sortOrder = existing.length;
     const category = await db.insertCategory(
       {
-        name: body.name.trim(),
-        icon: body.icon || '',
+        name,
+        icon: typeof body.icon === 'string' ? body.icon : '',
         sortOrder,
         displayMode: body.displayMode === 'compact' || body.displayMode === 'detail' ? body.displayMode : 'detail',
         createdAt: new Date().toISOString(),
@@ -39,7 +49,7 @@ export function categoryRoutes(): Hono<{ Bindings: Env }> {
 
   // PUT /api/categories/reorder (static path before /:id)
   app.put('/reorder', async (c) => {
-    const body = await c.req.json<{ items: { id: string; sortOrder: number }[] }>();
+    const body = await c.req.json<{ items?: { id: string; sortOrder: number }[] }>().catch(() => null);
     if (!Array.isArray(body?.items)) {
       return c.json({ ok: false, error: 'items must be an array', code: 'BAD_REQUEST' }, 400);
     }
@@ -50,13 +60,34 @@ export function categoryRoutes(): Hono<{ Bindings: Env }> {
   // PUT /api/categories/:id
   app.put('/:id', async (c) => {
     const id = c.req.param('id');
-    const patch = await c.req.json<Partial<Category>>();
-    if (patch.name !== undefined && (typeof patch.name !== 'string' || !patch.name.trim())) {
-      return c.json({ ok: false, error: 'Invalid name', code: 'BAD_REQUEST' }, 400);
+    const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return c.json({ ok: false, error: 'Invalid JSON body', code: 'BAD_REQUEST' }, 400);
     }
-    if (patch.name !== undefined) patch.name = patch.name.trim();
-    if (patch.displayMode !== undefined && patch.displayMode !== 'compact' && patch.displayMode !== 'detail') {
-      return c.json({ ok: false, error: 'Invalid displayMode', code: 'INVALID_MODE' }, 400);
+    const patch: Partial<Category> = {};
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || !body.name.trim()) {
+        return c.json({ ok: false, error: 'Invalid name', code: 'BAD_REQUEST' }, 400);
+      }
+      patch.name = body.name.trim();
+    }
+    if (body.icon !== undefined) {
+      if (typeof body.icon !== 'string') {
+        return c.json({ ok: false, error: 'Invalid icon', code: 'BAD_REQUEST' }, 400);
+      }
+      patch.icon = body.icon;
+    }
+    if (body.sortOrder !== undefined) {
+      if (typeof body.sortOrder !== 'number' || !Number.isFinite(body.sortOrder)) {
+        return c.json({ ok: false, error: 'Invalid sortOrder', code: 'BAD_REQUEST' }, 400);
+      }
+      patch.sortOrder = body.sortOrder;
+    }
+    if (body.displayMode !== undefined) {
+      if (body.displayMode !== 'compact' && body.displayMode !== 'detail') {
+        return c.json({ ok: false, error: 'Invalid displayMode', code: 'INVALID_MODE' }, 400);
+      }
+      patch.displayMode = body.displayMode;
     }
     const updated = await dbOf(c.env).updateCategory(id, patch);
     if (!updated) return c.json({ ok: false, error: 'Category not found', code: 'NOT_FOUND' }, 404);

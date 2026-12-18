@@ -28,6 +28,7 @@
       siteLogo: '',
       defaultEngine: 'google',
       clickBadge: true,
+      searchHistory: true,
     };
     try {
       const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -82,6 +83,7 @@
   // as on when an older backend omits it.
   const NO_CLICKS = new Map<string, number>();
   let showClickBadge = $derived(viewSettings.clickBadge !== false);
+  let showSearchHistory = $derived(viewSettings.searchHistory !== false);
   let badgeToday = $derived(showClickBadge ? clickToday : NO_CLICKS);
   let badgeTotal = $derived(showClickBadge ? clickTotal : NO_CLICKS);
 
@@ -119,37 +121,62 @@
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Refresh the stats feed (used on load and when the settings panel's stats
-  // tab opens). Non-fatal by design: a backend without the stats routes (older
-  // deploy) just leaves the counters empty instead of failing the load.
-  // Deduplicates concurrent calls so multiple simultaneous wakeup events only
-  // issue a single network request.
+  // Refresh aggregated click counters (used on load / day rollover). Kept
+  // separate from raw events so page load never downloads up to 15k event rows
+  // that are only rendered inside StatsModal.
   let statsRefreshPromise: Promise<void> | null = null;
   async function refreshClickStats(): Promise<void> {
     if (statsRefreshPromise) return statsRefreshPromise;
     statsRefreshPromise = (async () => {
       try {
-        const [clicksResult, eventsResult] = await Promise.allSettled([
-          api.get<{ rows: ClickStatRow[] }>('/api/stats/clicks'),
-          api.get<StatsEvents>('/api/stats/events?limit=5000'),
-        ]);
-        if (clicksResult.status === 'fulfilled') {
-          clickRows = clicksResult.value.rows;
-          todayKey = dayKey();
-        } else {
-          console.error('Failed to fetch click stats:', clicksResult.reason);
-        }
-        if (eventsResult.status === 'fulfilled') {
-          statsEvents = eventsResult.value;
-        } else {
-          // Older backends may not expose /events; keep existing stats usable.
-          console.error('Failed to fetch stats events:', eventsResult.reason);
-        }
+        const { rows } = await api.get<{ rows: ClickStatRow[] }>('/api/stats/clicks');
+        clickRows = rows;
+        todayKey = dayKey();
+      } catch (err) {
+        console.error('Failed to fetch click stats:', err);
       } finally {
         statsRefreshPromise = null;
       }
     })();
     return statsRefreshPromise;
+  }
+
+  let eventsRefreshPromise: Promise<void> | null = null;
+  async function refreshStatsEvents(): Promise<void> {
+    if (eventsRefreshPromise) return eventsRefreshPromise;
+    eventsRefreshPromise = (async () => {
+      try {
+        statsEvents = await api.get<StatsEvents>('/api/stats/events?limit=5000');
+      } catch (err) {
+        // Older backends may not expose /events; keep existing stats usable.
+        console.error('Failed to fetch stats events:', err);
+      } finally {
+        eventsRefreshPromise = null;
+      }
+    })();
+    return eventsRefreshPromise;
+  }
+
+  async function refreshStatsAll(): Promise<void> {
+    await Promise.allSettled([refreshClickStats(), refreshStatsEvents()]);
+  }
+
+  async function handleClearStats(scope: 'searches' | 'events' | 'all'): Promise<boolean> {
+    try {
+      await api.delete(`/api/stats?scope=${scope}`);
+      if (scope === 'searches') {
+        statsEvents = { ...statsEvents, searches: [] };
+      } else if (scope === 'events') {
+        statsEvents = { clicks: [], searches: [], activities: [] };
+      } else {
+        clickRows = [];
+        statsEvents = { clicks: [], searches: [], activities: [] };
+      }
+      return true;
+    } catch (err) {
+      console.error('Failed to clear stats:', err);
+      return false;
+    }
   }
 
   // Keep the browser tab title in sync with the persisted site name. Falls back
@@ -251,6 +278,7 @@
     siteName?: string;
     siteLogo?: string;
     clickBadge?: boolean;
+    searchHistory?: boolean;
   }
   async function handleSaveSettings(patch: SettingsPatch): Promise<boolean> {
     try {
@@ -259,6 +287,7 @@
       if (patch.siteName !== undefined && patch.siteName !== viewSettings.siteName) apiBody.siteName = patch.siteName.slice(0, 64).trim();
       if (patch.siteLogo !== undefined && patch.siteLogo !== viewSettings.siteLogo) apiBody.siteLogo = patch.siteLogo.slice(0, 256).trim();
       if (patch.clickBadge !== undefined && patch.clickBadge !== showClickBadge) apiBody.clickBadge = patch.clickBadge;
+      if (patch.searchHistory !== undefined && patch.searchHistory !== showSearchHistory) apiBody.searchHistory = patch.searchHistory;
       if (Object.keys(apiBody).length > 0) {
         const updated = await api.put<ViewSettings>("/api/settings/view", apiBody);
         viewSettings = { ...viewSettings, ...updated };
@@ -336,7 +365,7 @@
     searchEngines = [];
     activeCategoryId = 'all';
     paletteOpen = false;
-    viewSettings = { allViewMode: 'detail', cardSize: 'md', siteName: 'zyes', siteLogo: '', defaultEngine: 'google', clickBadge: true };
+    viewSettings = { allViewMode: 'detail', cardSize: 'md', siteName: 'zyes', siteLogo: '', defaultEngine: 'google', clickBadge: true, searchHistory: true };
     clickRows = [];
     statsEvents = { clicks: [], searches: [], activities: [] };
     didInitialFetch = false;
@@ -598,13 +627,15 @@
       {siteName}
       {siteLogo}
       clickBadge={showClickBadge}
+      searchHistory={showSearchHistory}
       defaultEngine={viewSettings.defaultEngine}
       statsRows={clickRows}
       {statsEvents}
       {todayKey}
       {bookmarks}
       {categories}
-      onrefreshStats={refreshClickStats}
+      onrefreshStats={refreshStatsAll}
+      onclearStats={handleClearStats}
       onlogout={handleLogout}
       ontoggleLang={handleSwitchLang}
       onsave={handleSaveSettings}

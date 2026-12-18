@@ -16,6 +16,7 @@
     siteName,
     siteLogo,
     clickBadge,
+    searchHistory,
     defaultEngine,
     statsRows,
     statsEvents,
@@ -23,6 +24,7 @@
     bookmarks,
     categories,
     onrefreshStats,
+    onclearStats,
     onlogout,
     ontoggleLang,
     onsave,
@@ -38,6 +40,7 @@
     siteName: string;
     siteLogo: string;
     clickBadge: boolean;
+    searchHistory: boolean;
     defaultEngine: string;
     statsRows: ClickStatRow[];
     statsEvents: StatsEvents;
@@ -45,9 +48,10 @@
     bookmarks: Bookmark[];
     categories: Category[];
     onrefreshStats: () => Promise<void>;
+    onclearStats: (scope: 'searches' | 'events' | 'all') => Promise<boolean>;
     onlogout: () => void;
     ontoggleLang: () => void;
-    onsave: (patch: { cardSize?: CardSize; siteName?: string; siteLogo?: string; clickBadge?: boolean }) => Promise<boolean>;
+    onsave: (patch: { cardSize?: CardSize; siteName?: string; siteLogo?: string; clickBadge?: boolean; searchHistory?: boolean }) => Promise<boolean>;
     onexport: () => Promise<void>;
     onimport: (file: File) => Promise<void>;
     onexportHtml: () => Promise<void>;
@@ -130,7 +134,7 @@
 
     <!-- Desktop search bar: centered on the page midline via CSS grid -->
     <div class="hidden md:flex justify-self-center w-full max-w-xl">
-      <SearchBar {searchEngines} {lang} {defaultEngine} />
+      <SearchBar {searchEngines} {lang} {defaultEngine} {searchHistory} />
     </div>
 
     <div class="flex items-center gap-1 shrink-0 justify-self-end md:ml-0 ml-auto">
@@ -225,7 +229,7 @@
 
   <!-- Mobile search bar: own row below the top bar -->
   <div class="md:hidden px-4 pb-3">
-    <SearchBar {searchEngines} {lang} {defaultEngine} />
+    <SearchBar {searchEngines} {lang} {defaultEngine} {searchHistory} />
   </div>
 </header>
 
@@ -240,6 +244,8 @@
     {siteName}
     {siteLogo}
     {clickBadge}
+    {searchHistory}
+    {onclearStats}
     {onsave}
     {onexport}
     {onimport}

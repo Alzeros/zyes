@@ -15,8 +15,19 @@ import { statsRoutes } from './routes/stats';
 
 const app = new Hono<{ Bindings: Env }>();
 
-// Reflect the request Origin instead of '*' + credentials (an invalid combo).
-app.use('*', cors({ origin: (origin) => origin || null, credentials: true }));
+// Same-origin by default; set CORS_ORIGINS (comma-separated) for explicit
+// cross-origin frontends instead of reflecting arbitrary Origins.
+app.use('*', cors({
+  origin: (origin, c) => {
+    const allow = String((c.env as Env).CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!origin || !allow.length) return null;
+    return allow.includes(origin) ? origin : null;
+  },
+  credentials: true,
+}));
 
 const PUBLIC_PATHS = new Set(['/api/auth/login']);
 // GET-only public reads: non-sensitive display state, so the login screen can
@@ -26,7 +37,7 @@ const PUBLIC_GET = ['/api/search/engines', '/api/settings/view'];
 function isPublic(method: string, url: string): boolean {
   const path = url.split('?')[0];
   if (PUBLIC_PATHS.has(path)) return true;
-  if (method === 'GET' && PUBLIC_GET.some((p) => path.startsWith(p))) return true;
+  if (method === 'GET' && PUBLIC_GET.some((p) => path === p || path.startsWith(`${p}/`))) return true;
   if (!path.startsWith('/api/')) return true; // static assets handled by [assets] binding
   return false;
 }
@@ -35,8 +46,8 @@ function isPublic(method: string, url: string): boolean {
 // fresh DB must have tables before the login page queries settings/engines.
 // /api/init stays reachable even when a migration fails so it can diagnose
 // and force a retry; everything else gets 503 rather than confusing SQL errors.
-// Auth accepts the JWT from Authorization: Bearer. The `t` query param is
-// restricted to /api/icon (the <img>-driven proxy that cannot set headers).
+// Auth requires Authorization: Bearer (query-param tokens are no longer
+// accepted so JWTs never leak into URLs, history, or Referer headers).
 app.use('/api/*', async (c, next) => {
   let schemaOk = true;
   let schemaError = '';
@@ -64,9 +75,7 @@ app.use('/api/*', async (c, next) => {
   if (!isJwtSecretValid(c.env.JWT_SECRET)) {
     return c.json({ ok: false, error: 'Server not initialized. Set JWT_SECRET to a random string of at least 32 characters.', code: 'NOT_INITIALIZED' }, 503);
   }
-  const auth = c.req.header('authorization');
-  let token = auth && auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : '';
-  if (!token && path.startsWith('/api/icon')) token = tokenFromRequest(c);
+  const token = tokenFromRequest(c);
   if (!token) return c.json({ ok: false, error: 'Unauthorized', code: 'UNAUTHORIZED' }, 401);
   if (!(await verifyToken(token, c.env.JWT_SECRET))) {
     return c.json({ ok: false, error: 'Unauthorized', code: 'UNAUTHORIZED' }, 401);

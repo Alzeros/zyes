@@ -50,17 +50,10 @@ export async function verifyToken(token: string, secret: string): Promise<boolea
   }
 }
 
-// Pull a JWT from a request, accepting EITHER the Authorization: Bearer header
-// (used by the regular API client) OR a `t` query param. The `t` param exists
-// because <img src> requests can't set Authorization headers - the icon proxy
-// route's <img> consumers append ?t=<jwt>. Returns '' when neither is present.
-export function tokenFromRequest(c: { req: { header: (n: string) => string | undefined; query: (k: string) => string | undefined } }): string {
+// Pull a JWT from the Authorization: Bearer header. Query-param tokens are no
+// longer accepted so JWTs never leak into URLs, history, or Referer headers.
+export function tokenFromRequest(c: { req: { header: (n: string) => string | undefined } }): string {
   const auth = c.req.header('authorization');
   if (auth && auth.startsWith('Bearer ')) return auth.slice('Bearer '.length).trim();
-  const q = c.req.query('t');
-  return q ? q.trim() : '';
+  return '';
 }
-
-// Alias kept for clarity at call sites that conceptually "verify a query token"
-// - same verify under the hood.
-export const verifyQueryToken = verifyToken;

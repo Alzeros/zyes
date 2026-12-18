@@ -12,9 +12,11 @@
     siteName,
     siteLogo,
     clickBadge,
+    searchHistory,
     searchEngines,
     defaultEngine,
     onsave,
+    onclearStats,
     onexport,
     onimport,
     onexportHtml,
@@ -27,9 +29,11 @@
     siteName: string;
     siteLogo: string;
     clickBadge: boolean;
+    searchHistory: boolean;
     searchEngines: SearchEngine[];
     defaultEngine: string;
-    onsave: (patch: { cardSize?: CardSize; siteName?: string; siteLogo?: string; clickBadge?: boolean }) => Promise<boolean>;
+    onsave: (patch: { cardSize?: CardSize; siteName?: string; siteLogo?: string; clickBadge?: boolean; searchHistory?: boolean }) => Promise<boolean>;
+    onclearStats: (scope: 'searches' | 'events' | 'all') => Promise<boolean>;
     onexport: () => Promise<void>;
     onimport: (file: File) => Promise<void>;
     onexportHtml: () => Promise<void>;
@@ -50,6 +54,10 @@
   let draftSiteName = $state<string>(siteName);
   let draftSiteLogo = $state<string>(siteLogo);
   let draftClickBadge = $state<boolean>(clickBadge);
+  let draftSearchHistory = $state<boolean>(searchHistory);
+  let clearArmed = $state<'searches' | 'all' | null>(null);
+  let clearingStats = $state(false);
+  let statsMsg = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // Search engine drafts: a map of engine id -> isActive, plus the default
   // engine id. Both are committed together via onsaveEngines on Apply.
   let draftEngines = $state<Map<string, boolean>>(new Map());
@@ -79,6 +87,9 @@
     draftSiteName = siteName;
     draftSiteLogo = siteLogo;
     draftClickBadge = clickBadge;
+    draftSearchHistory = searchHistory;
+    clearArmed = null;
+    statsMsg = null;
     // Seed engine drafts from the current persisted engine list.
     draftEngines = new Map(searchEngines.map((e) => [e.id, e.isActive]));
     // Seed default engine from the persisted prop.
@@ -96,6 +107,7 @@
     draftSiteName !== siteName ||
     draftSiteLogo !== siteLogo ||
     draftClickBadge !== clickBadge ||
+    draftSearchHistory !== searchHistory ||
     engineDirty ||
     defaultEngineDirty
   );
@@ -120,6 +132,7 @@
       siteName: draftSiteName,
       siteLogo: draftSiteLogo,
       clickBadge: draftClickBadge,
+      searchHistory: draftSearchHistory,
     });
     if (!ok) {
       saving = false;
@@ -147,6 +160,9 @@
     draftSiteName = siteName;
     draftSiteLogo = siteLogo;
     draftClickBadge = clickBadge;
+    draftSearchHistory = searchHistory;
+    clearArmed = null;
+    statsMsg = null;
     draftEngines = new Map(searchEngines.map((e) => [e.id, e.isActive]));
     engineError = '';
     onclose();
@@ -354,7 +370,7 @@
             <h3 class="text-sm font-semibold text-text dark:text-text-dark mb-1">{t('stats.section')}</h3>
             <p class="text-xs text-text-secondary dark:text-text-secondary-dark mb-3">{t('stats.badgeHint')}</p>
 
-            <div class="flex items-center gap-3 p-4 rounded-2xl border border-border/80 dark:border-border-dark/80 bg-surface/50 dark:bg-surface-dark/50">
+            <div class="flex items-center gap-3 p-4 rounded-2xl border border-border/80 dark:border-border-dark/80 bg-surface/50 dark:bg-surface-dark/50 mb-3">
               <span class="flex-1 text-sm font-medium text-text dark:text-text-dark">{t('stats.badgeLabel')}</span>
               <button
                 type="button"
@@ -365,6 +381,45 @@
               >
                 <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-bg dark:bg-bg-dark shadow-md transition-transform {draftClickBadge ? 'translate-x-5' : ''}"></span>
               </button>
+            </div>
+
+            <div class="rounded-2xl border border-border/80 dark:border-border-dark/80 bg-surface/50 dark:bg-surface-dark/50 p-4">
+              <p class="text-xs text-text-secondary dark:text-text-secondary-dark mb-3 leading-relaxed">{t('stats.clearHint')}</p>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={clearingStats}
+                  onclick={async () => {
+                    if (clearArmed !== 'searches') { clearArmed = 'searches'; statsMsg = null; return; }
+                    clearingStats = true;
+                    const ok = await onclearStats('searches');
+                    clearingStats = false;
+                    clearArmed = null;
+                    statsMsg = ok ? { kind: 'ok', text: t('stats.cleared') } : { kind: 'err', text: t('stats.clearFailed') };
+                  }}
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 {clearArmed === 'searches' ? 'bg-danger text-white shadow-xs' : 'bg-bg dark:bg-bg-dark border border-border dark:border-border-dark text-text dark:text-text-dark hover:border-danger/50 hover:text-danger'}"
+                >
+                  {clearArmed === 'searches' ? t('stats.clearConfirm') : t('stats.clearSearches')}
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingStats}
+                  onclick={async () => {
+                    if (clearArmed !== 'all') { clearArmed = 'all'; statsMsg = null; return; }
+                    clearingStats = true;
+                    const ok = await onclearStats('all');
+                    clearingStats = false;
+                    clearArmed = null;
+                    statsMsg = ok ? { kind: 'ok', text: t('stats.cleared') } : { kind: 'err', text: t('stats.clearFailed') };
+                  }}
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 {clearArmed === 'all' ? 'bg-danger text-white shadow-xs' : 'bg-bg dark:bg-bg-dark border border-border dark:border-border-dark text-danger hover:border-danger/50 hover:bg-danger/5'}"
+                >
+                  {clearArmed === 'all' ? t('stats.clearConfirm') : t('stats.clearAll')}
+                </button>
+              </div>
+              {#if statsMsg}
+                <p class="mt-2.5 text-xs font-medium {statsMsg.kind === 'ok' ? 'text-success' : 'text-danger'}">{statsMsg.text}</p>
+              {/if}
             </div>
           </section>
         {:else if activeGroup === 'site'}
@@ -491,6 +546,24 @@
             {#if engineError}
               <p class="text-sm text-danger mb-2 font-medium">{engineError}</p>
             {/if}
+
+            <div class="mt-6 pt-5 border-t border-border/60 dark:border-border-dark/60">
+              <div class="flex items-center gap-3 p-4 rounded-2xl border border-border/80 dark:border-border-dark/80 bg-surface/50 dark:bg-surface-dark/50">
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium text-text dark:text-text-dark">{t('search.historyLabel')}</p>
+                  <p class="text-xs text-text-secondary dark:text-text-secondary-dark mt-0.5 leading-relaxed">{t('search.historyHint')}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={draftSearchHistory}
+                  onclick={() => (draftSearchHistory = !draftSearchHistory)}
+                  class="relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer {draftSearchHistory ? 'bg-text dark:bg-text-dark shadow-xs' : 'bg-border dark:bg-border-dark'}"
+                >
+                  <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-bg dark:bg-bg-dark shadow-md transition-transform {draftSearchHistory ? 'translate-x-5' : ''}"></span>
+                </button>
+              </div>
+            </div>
           </section>
         {:else}
           <!-- ── Data: export / import ─────────────────────────── -->

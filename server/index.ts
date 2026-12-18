@@ -67,10 +67,15 @@ const PUBLIC_GET = ['/api/search/engines', '/api/settings/view'];
 
 function isPublic(method: string, url: string): boolean {
   if (PUBLIC_PATHS.some((p) => url === p)) return true;
-  if (method === 'GET' && PUBLIC_GET.some((p) => url.startsWith(p))) return true;
+  if (method === 'GET' && PUBLIC_GET.some((p) => url === p || url.startsWith(`${p}/`))) return true;
   if (!url.startsWith('/api/')) return true;
   return false;
 }
+
+const CORS_ALLOWLIST = (process.env.ZYES_CORS_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 const fastify = Fastify({
   logger: {
@@ -91,24 +96,17 @@ const fastify = Fastify({
   },
 });
 
-// Add auth hook at root level (before route registration). Accepts the JWT
-// from EITHER the Authorization: Bearer header (regular API client) OR a `t`
-// query param — the <img>-driven icon proxy at /api/icon can't set headers, so
-// the frontend appends ?t=<jwt> there. Public paths skip auth entirely.
+// Add auth hook at root level (before route registration). Requires the JWT
+// in Authorization: Bearer (query-param tokens are no longer accepted so JWTs
+// never leak into URLs, history, or Referer headers). Public paths skip auth.
 fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
-  // Strip query string before public-path matching so /api/auth/login?t=... still
-  // counts as public (login itself needs no token).
+  // Strip query string before public-path matching so /api/auth/login?foo=bar
+  // still counts as public (login itself needs no token).
   const pathOnly = request.url.split('?')[0];
   if (isPublic(request.method, pathOnly)) return;
 
   const authHeader = request.headers.authorization;
-  const headerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  // Accept ?t= only on the icon proxy; elsewhere it would leak JWTs into URLs
-  // and logs. Normal API clients must send Authorization: Bearer.
-  const queryToken = pathOnly.startsWith('/api/icon')
-    ? (request.query as { t?: string } | undefined)?.t?.trim() || ''
-    : '';
-  const token = headerToken || queryToken;
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
   if (!token) {
     reply.status(401).send({ ok: false, error: 'Unauthorized', code: 'NO_TOKEN' });
@@ -126,8 +124,11 @@ fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply
 });
 
 async function start() {
-  // Security plugins
-  await fastify.register(cors, { origin: true });
+  // Security plugins — same-origin by default; set ZYES_CORS_ORIGINS to a
+  // comma-separated allowlist when serving the frontend from another origin.
+  await fastify.register(cors, {
+    origin: CORS_ALLOWLIST.length ? CORS_ALLOWLIST : false,
+  });
   await fastify.register(helmet, { contentSecurityPolicy: false });
   await fastify.register(rateLimit, { max: 100, timeWindow: '1 minute' });
 

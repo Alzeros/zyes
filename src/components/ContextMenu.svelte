@@ -62,11 +62,33 @@
       }
     }
 
+    let pointerDownInside = false;
+    let focusOutTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function onMenuPointerDown() {
+      pointerDownInside = true;
+    }
+
+    function onGlobalPointerUp() {
+      pointerDownInside = false;
+    }
+
     function onFocusOut(e: FocusEvent) {
       const next = e.relatedTarget as Node | null;
       if (next && menuEl?.contains(next)) return;
-      if (next) focusMovedOutside = true;
-      onclose();
+      if (next) {
+        focusMovedOutside = true;
+        onclose();
+        return;
+      }
+      // On Safari / macOS Firefox, clicking a <button> inside the menu fires
+      // focusout with relatedTarget === null before click. Wait one tick so
+      // menu item selection runs instead of unmounting early.
+      clearTimeout(focusOutTimer);
+      focusOutTimer = setTimeout(() => {
+        if (pointerDownInside || menuEl?.contains(document.activeElement)) return;
+        onclose();
+      }, 0);
     }
 
     function onClick(e: MouseEvent) {
@@ -81,13 +103,18 @@
       document.addEventListener('contextmenu', onContext);
       document.addEventListener('keydown', handleKey);
     }, 0);
+    menuEl?.addEventListener('pointerdown', onMenuPointerDown);
+    document.addEventListener('pointerup', onGlobalPointerUp);
     menuEl?.addEventListener('keydown', onMenuKeydown);
     menuEl?.addEventListener('focusout', onFocusOut);
     return () => {
       clearTimeout(timer);
+      clearTimeout(focusOutTimer);
       document.removeEventListener('click', onClick);
       document.removeEventListener('contextmenu', onContext);
       document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('pointerup', onGlobalPointerUp);
+      menuEl?.removeEventListener('pointerdown', onMenuPointerDown);
       menuEl?.removeEventListener('keydown', onMenuKeydown);
       menuEl?.removeEventListener('focusout', onFocusOut);
       const active = document.activeElement;

@@ -13,7 +13,7 @@
 // duplicate rows by id. Sort orders and is_active are taken verbatim from
 // the source file; D1's tuple ordering by sort_order is preserved on read.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 interface SrcBookmark {
@@ -51,6 +51,30 @@ interface SrcSettings {
   siteLogo?: string;
   defaultEngine?: string;
   clickBadge?: boolean;
+  searchHistory?: boolean;
+}
+interface SrcClickEvent {
+  cardId: string;
+  clickedAt: string;
+  day: string;
+  source?: string;
+}
+interface SrcSearchEvent {
+  engineId: string;
+  query: string;
+  day: string;
+  searchedAt: string;
+}
+interface SrcActivityEvent {
+  kind: string;
+  targetId?: string;
+  meta?: string;
+  createdAt: string;
+}
+interface SrcStatsEvents {
+  clicks?: SrcClickEvent[];
+  searches?: SrcSearchEvent[];
+  activities?: SrcActivityEvent[];
 }
 interface SrcData {
   categories?: SrcCategory[];
@@ -59,9 +83,12 @@ interface SrcData {
   settings?: SrcSettings;
 }
 
-const DATA_PATH = process.env.ZYES_DATA_DIR
-  ? resolve(process.env.ZYES_DATA_DIR, 'data.json')
-  : resolve(process.cwd(), 'server/data/data.json');
+const DATA_DIR = process.env.ZYES_DATA_DIR
+  ? resolve(process.env.ZYES_DATA_DIR)
+  : resolve(process.cwd(), 'server/data');
+const DATA_PATH = resolve(DATA_DIR, 'data.json');
+const CLICK_STATS_PATH = resolve(DATA_DIR, 'click-stats.json');
+const STATS_EVENTS_PATH = resolve(DATA_DIR, 'stats-events.json');
 
 function sqlStr(s: string | null | undefined): string {
   if (s === null || s === undefined) return 'NULL';
@@ -132,12 +159,62 @@ function main(): void {
     ['site_logo', typeof s.siteLogo === 'string' ? s.siteLogo : ''],
     ['default_engine', typeof s.defaultEngine === 'string' && s.defaultEngine.trim() ? s.defaultEngine : 'google'],
     ['click_badge', s.clickBadge === false ? '0' : '1'],
+    ['search_history', s.searchHistory === false ? '0' : '1'],
   ];
   for (const [key, value] of settingsRows) {
     lines.push(
       'INSERT INTO settings (key, value) VALUES (' + sqlStr(key) + ', ' + sqlStr(value) + ') ' +
         'ON CONFLICT(key) DO UPDATE SET value = excluded.value;'
     );
+  }
+
+  // Optional click_stats.json migration (requires migrations/0004_click_stats.sql).
+  if (existsSync(CLICK_STATS_PATH)) {
+    try {
+      const clickStats = JSON.parse(readFileSync(CLICK_STATS_PATH, 'utf-8')) as Record<string, Record<string, number>>;
+      lines.push('-- Migrated from click-stats.json:');
+      for (const [cardId, days] of Object.entries(clickStats ?? {})) {
+        if (!days || typeof days !== 'object') continue;
+        for (const [day, count] of Object.entries(days)) {
+          const n = Number(count);
+          if (!Number.isFinite(n) || n <= 0) continue;
+          lines.push(
+            `INSERT INTO click_stats (card_id, day, count) VALUES (${sqlStr(cardId)}, ${sqlStr(day)}, ${Math.floor(n)}) ` +
+              `ON CONFLICT(card_id, day) DO UPDATE SET count = MAX(click_stats.count, excluded.count);`
+          );
+        }
+      }
+    } catch (e) {
+      console.error(`Skipping invalid ${CLICK_STATS_PATH}:`, String(e));
+    }
+  }
+
+  // Optional stats-events.json migration (requires migrations/0005_stats_events.sql).
+  if (existsSync(STATS_EVENTS_PATH)) {
+    try {
+      const events = JSON.parse(readFileSync(STATS_EVENTS_PATH, 'utf-8')) as SrcStatsEvents;
+      lines.push('-- Migrated from stats-events.json:');
+      for (const ev of events.clicks ?? []) {
+        lines.push(
+          `INSERT INTO click_events (card_id, clicked_at, day, source) VALUES (` +
+            `${sqlStr(ev.cardId)}, ${sqlStr(ev.clickedAt)}, ${sqlStr(ev.day)}, ${sqlStr(ev.source ?? 'card')});`
+        );
+      }
+      for (const ev of events.searches ?? []) {
+        lines.push(
+          `INSERT INTO search_events (engine_id, query, day, searched_at) VALUES (` +
+            `${sqlStr(ev.engineId)}, ${sqlStr(ev.query)}, ${sqlStr(ev.day)}, ${sqlStr(ev.searchedAt)});`
+        );
+      }
+      for (const ev of events.activities ?? []) {
+        lines.push(
+          `INSERT INTO activity_events (kind, target_id, meta, created_at) VALUES (` +
+            `${sqlStr(ev.kind)}, ${sqlStr(ev.targetId ?? '')}, ${sqlStr(ev.meta ?? '')}, ${sqlStr(ev.createdAt)});`
+        );
+      }
+    } catch (e) {
+      console.error(`Skipping invalid ${STATS_EVENTS_PATH}:`, String(e));
+    }
   }
 
   lines.push('COMMIT;');

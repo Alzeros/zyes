@@ -48,6 +48,8 @@ export interface ViewSettings {
   // wire: backends older than this field omit it, and the client treats
   // undefined as true (badges were unconditional before the toggle existed).
   clickBadge?: boolean;
+  // Whether executed web searches are recorded in search_events. Defaults to true.
+  searchHistory?: boolean;
 }
 
 export interface AppData {

@@ -6,11 +6,19 @@ import type { ClickSource } from '../../src/lib/types.js';
 // same paths, same bodies, same responses — so the frontend client works
 // against either backend unchanged.
 
-// Single source of truth for the day format, shared by both endpoints.
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CLICK_SOURCES: readonly ClickSource[] = ['card', 'menu', 'palette'];
+const CLEAR_SCOPES = ['searches', 'events', 'all'] as const;
+type ClearScope = (typeof CLEAR_SCOPES)[number];
 const MAX_EVENT_LIMIT = 20000;
 const DEFAULT_EVENT_LIMIT = 5000;
+
+function isValidDay(day: string): boolean {
+  if (!DAY_RE.test(day)) return false;
+  const [y, m, d] = day.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
 
 function normalizeTimestamp(raw: unknown): string | null {
   if (raw === undefined) return new Date().toISOString();
@@ -27,10 +35,6 @@ function parseLimit(raw: unknown): number {
 
 export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
   // POST /api/stats/click — record one click. Body: { cardId, day, clickedAt?, source? }
-  // day is the client's LOCAL calendar day (YYYY-MM-DD). Upserts +1 on the
-  // day aggregate (used by badges/legacy stats) and appends a raw click event
-  // with exact timestamp + entry source for future analytics. Returns the
-  // card's fresh { today, total } for badge reconciliation.
   fastify.post('/click', async (request, reply) => {
     const body = (request.body ?? {}) as {
       cardId?: unknown;
@@ -43,7 +47,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     if (!cardId || cardId.length > 64) {
       return reply.status(400).send({ ok: false, error: 'Invalid cardId', code: 'BAD_REQUEST' });
     }
-    if (!DAY_RE.test(day)) {
+    if (!isValidDay(day)) {
       return reply.status(400).send({ ok: false, error: 'Invalid day', code: 'BAD_REQUEST' });
     }
     const clickedAt = normalizeTimestamp(body.clickedAt);
@@ -58,8 +62,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     return { ok: true, data: result };
   });
 
-  // POST /api/stats/search — record one executed web search.
-  // Body: { engineId, query, day, searchedAt? }. Best-effort client-side.
+  // POST /api/stats/search — record one executed web search when searchHistory is on.
   fastify.post('/search', async (request, reply) => {
     const body = (request.body ?? {}) as {
       engineId?: unknown;
@@ -76,27 +79,39 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     if (!query || query.length > 500) {
       return reply.status(400).send({ ok: false, error: 'Invalid query', code: 'BAD_REQUEST' });
     }
-    if (!DAY_RE.test(day)) {
+    if (!isValidDay(day)) {
       return reply.status(400).send({ ok: false, error: 'Invalid day', code: 'BAD_REQUEST' });
     }
     const searchedAt = normalizeTimestamp(body.searchedAt);
     if (!searchedAt) {
       return reply.status(400).send({ ok: false, error: 'Invalid searchedAt', code: 'BAD_REQUEST' });
     }
+    if (store.getSettings().searchHistory === false) {
+      return { ok: true, data: { recorded: false } };
+    }
     store.recordSearch({ engineId, query, day, searchedAt });
     return { ok: true, data: { recorded: true } };
   });
 
   // GET /api/stats/clicks — the full per-day aggregate feed, newest day first.
-  // Rows for deleted bookmarks may appear; the client joins live bookmarks.
   fastify.get('/clicks', async () => {
     return { ok: true, data: { rows: store.getClickRows() } };
   });
 
   // GET /api/stats/events?limit= — raw event feeds, newest first.
-  // Returns { clicks, searches, activities }; limit applies to each feed.
   fastify.get('/events', async (request) => {
     const limit = parseLimit((request.query as { limit?: unknown } | undefined)?.limit);
     return { ok: true, data: store.getStatsEvents(limit) };
+  });
+
+  // DELETE /api/stats?scope=searches|events|all — clear recorded stats/history.
+  fastify.delete('/', async (request, reply) => {
+    const rawScope = (request.query as { scope?: unknown } | undefined)?.scope;
+    const scope: ClearScope = rawScope === undefined ? 'all' : (rawScope as ClearScope);
+    if (!CLEAR_SCOPES.includes(scope)) {
+      return reply.status(400).send({ ok: false, error: 'Invalid scope', code: 'BAD_REQUEST' });
+    }
+    store.clearStats(scope);
+    return { ok: true, data: { cleared: scope } };
   });
 }

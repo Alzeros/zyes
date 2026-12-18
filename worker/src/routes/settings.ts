@@ -12,7 +12,10 @@ export function settingsRoutes(): Hono<{ Bindings: Env }> {
   });
 
   app.put('/view', async (c) => {
-    const body = await c.req.json<{ allViewMode?: string; cardSize?: string; siteName?: unknown; siteLogo?: unknown; defaultEngine?: unknown; clickBadge?: unknown }>();
+    const body = await c.req.json<{ allViewMode?: string; cardSize?: string; siteName?: unknown; siteLogo?: unknown; defaultEngine?: unknown; clickBadge?: unknown; searchHistory?: unknown }>().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return c.json({ ok: false, error: 'Invalid JSON body', code: 'BAD_REQUEST' }, 400);
+    }
 
     // Validate the optional fields. Any subset may be sent; a field that fails
     // validation rejects the whole request.
@@ -62,6 +65,14 @@ export function settingsRoutes(): Hono<{ Bindings: Env }> {
       }
       clickBadge = body.clickBadge;
     }
+    // searchHistory: strict boolean. Controls whether executed searches are logged.
+    let searchHistory: boolean | undefined;
+    if (body?.searchHistory !== undefined) {
+      if (typeof body.searchHistory !== 'boolean') {
+        return c.json({ ok: false, error: 'Invalid searchHistory', code: 'BAD_REQUEST' }, 400);
+      }
+      searchHistory = body.searchHistory;
+    }
 
     const db = dbOf(c.env);
     if (body.allViewMode !== undefined) await db.setAllViewMode(body.allViewMode as 'compact' | 'detail');
@@ -70,6 +81,7 @@ export function settingsRoutes(): Hono<{ Bindings: Env }> {
     if (siteLogo !== undefined) await db.setSiteLogo(siteLogo);
     if (defaultEngine !== undefined) await db.setDefaultEngine(defaultEngine);
     if (clickBadge !== undefined) await db.setClickBadge(clickBadge);
+    if (searchHistory !== undefined) await db.setSearchHistory(searchHistory);
 
     const fields = Object.keys(body ?? {}).filter((k) => (body as Record<string, unknown>)[k] !== undefined);
     if (fields.length) await db.recordActivity('settings.update', '', { fields });

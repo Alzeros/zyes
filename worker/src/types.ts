@@ -14,6 +14,8 @@ export interface Env {
   ZYES_PASSWORD: string;
   // Static assets binding (Workers Assets) declared in wrangler.toml [assets].
   ASSETS: Fetcher;
+  // Optional comma-separated CORS origin allowlist for split-origin deploys.
+  CORS_ORIGINS?: string;
 }
 
 export const JWT_EXPIRY = '30d';

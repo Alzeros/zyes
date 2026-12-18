@@ -12,6 +12,6 @@
     "declaration": false,
     "sourceMap": true
   },
-  "include": ["server/**/*.ts", "src/lib/netscape.ts"],
+  "include": ["server/**/*.ts", "src/lib/netscape.ts", "src/lib/iconGuard.ts"],
   "exclude": ["node_modules"]
 }

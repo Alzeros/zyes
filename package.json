@@ -1,6 +1,6 @@
 {
   "name": "zyes",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "A lightweight, cross-device bookmark navigation and aggregated search portal",
   "type": "module",
   "scripts": {

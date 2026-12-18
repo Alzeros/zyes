@@ -76,6 +76,7 @@ export const mapSettings = (rows: SettingsRow[]): ViewSettings => {
   const logo = rows.find((r) => r.key === 'site_logo')?.value;
   const defEngine = rows.find((r) => r.key === 'default_engine')?.value;
   const badge = rows.find((r) => r.key === 'click_badge')?.value;
+  const searchHist = rows.find((r) => r.key === 'search_history')?.value;
   return {
     allViewMode: all === 'compact' || all === 'detail' ? all : 'detail',
     cardSize: card === 'xs' || card === 'sm' || card === 'lg' ? (card as ViewSettings['cardSize']) : 'md',
@@ -84,9 +85,9 @@ export const mapSettings = (rows: SettingsRow[]): ViewSettings => {
     // (unlike siteName which defaults to 'zyes'): empty IS the "use default" signal.
     siteLogo: (logo ?? '').trim(),
     defaultEngine: (defEngine ?? '').trim() || 'google',
-    // Stored as '1'/'0'; missing key (older databases) = on, since badges were
-    // unconditional before the toggle existed.
+    // Stored as '1'/'0'; missing key (older databases) = on.
     clickBadge: badge !== '0',
+    searchHistory: searchHist !== '0',
   };
 };
 
@@ -147,6 +148,7 @@ function parseImportPayload(
     siteLogo: typeof sIn.siteLogo === 'string' ? sIn.siteLogo : '',
     defaultEngine: typeof sIn.defaultEngine === 'string' ? sIn.defaultEngine : 'google',
     clickBadge: typeof sIn.clickBadge === 'boolean' ? sIn.clickBadge : true,
+    searchHistory: typeof sIn.searchHistory === 'boolean' ? sIn.searchHistory : true,
   };
 
   return { categories, bookmarks: validBookmarks, settings };
@@ -221,8 +223,10 @@ export class Db {
   }
 
   async deleteBookmark(id: string): Promise<boolean> {
+    const existing = await this.bookmark(id);
+    if (!existing) return false;
     const { meta: { changes = 0 } = {} } = await this.db.prepare('DELETE FROM bookmarks WHERE id = ?').bind(id).run();
-    if (changes > 0) await this.recordActivity('bookmark.delete', id);
+    if (changes > 0) await this.recordActivity('bookmark.delete', id, { title: existing.title });
     return changes > 0;
   }
 
@@ -260,6 +264,8 @@ export class Db {
   }
 
   async deleteCategory(id: string, strategy: 'move' | 'cascade'): Promise<boolean> {
+    const existing = await this.category(id);
+    if (!existing) return false;
     const batch: D1PreparedStatement[] = [];
     if (strategy === 'cascade') {
       batch.push(this.db.prepare('DELETE FROM bookmarks WHERE category_id = ?').bind(id));
@@ -269,7 +275,7 @@ export class Db {
     batch.push(this.db.prepare('DELETE FROM categories WHERE id = ?').bind(id));
     const res = await this.db.batch(batch);
     const deleted = res.at(-1)?.meta.changes ?? 0;
-    if (deleted > 0) await this.recordActivity('category.delete', id, { strategy });
+    if (deleted > 0) await this.recordActivity('category.delete', id, { strategy, name: existing.name });
     return deleted > 0;
   }
 
@@ -384,6 +390,10 @@ export class Db {
 
   async setClickBadge(on: boolean): Promise<void> {
     await this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind('click_badge', on ? '1' : '0').run();
+  }
+
+  async setSearchHistory(on: boolean): Promise<void> {
+    await this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind('search_history', on ? '1' : '0').run();
   }
 
   // Next sort index for a new item appended to a group.
@@ -503,6 +513,9 @@ export class Db {
       this.db
         .prepare(`INSERT INTO settings (key, value) VALUES ('click_badge', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
         .bind(parsed.settings.clickBadge === false ? '0' : '1'),
+      this.db
+        .prepare(`INSERT INTO settings (key, value) VALUES ('search_history', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+        .bind(parsed.settings.searchHistory === false ? '0' : '1'),
     ];
     await this.db.batch(sBatch);
 

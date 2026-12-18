@@ -1,19 +1,27 @@
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import type { ClickSource } from '../../../src/lib/types';
+import { dbOf } from '../db';
 
 // Mounted under /api/stats.
-//
-// Click statistics: click_stats holds per-(card, day) aggregates (badges and
-// existing stats). Raw click_events keeps exact timestamp + entry source for
-// future analytics; search_events and activity_events are append-only event
-// feeds. All of these sit behind the global JWT gate (see index.ts).
+// click_stats holds per-(card, day) aggregates (badges and existing stats).
+// Raw click_events keeps exact timestamp + entry source; search_events and
+// activity_events are bounded append-only event feeds.
 
-// Single source of truth for the day format, shared by both endpoints.
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CLICK_SOURCES: readonly ClickSource[] = ['card', 'menu', 'palette'];
+const CLEAR_SCOPES = ['searches', 'events', 'all'] as const;
+type ClearScope = (typeof CLEAR_SCOPES)[number];
 const MAX_EVENT_LIMIT = 20000;
 const DEFAULT_EVENT_LIMIT = 5000;
+const MAX_STORED_EVENTS = 20000;
+
+function isValidDay(day: string): boolean {
+  if (!DAY_RE.test(day)) return false;
+  const [y, m, d] = day.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
 
 function normalizeTimestamp(raw: unknown): string | null {
   if (raw === undefined) return new Date().toISOString();
@@ -28,11 +36,24 @@ function parseLimit(raw: unknown): number {
   return Math.min(MAX_EVENT_LIMIT, n);
 }
 
+// Opportunistic retention pruning (~2% of writes) so D1 event tables stay
+// bounded without adding a DELETE query to every single click or search.
+async function maybePrune(db: D1Database, table: 'click_events' | 'search_events' | 'activity_events'): Promise<void> {
+  if (Math.random() >= 0.02) return;
+  try {
+    await db
+      .prepare(`DELETE FROM ${table} WHERE id <= (SELECT id FROM ${table} ORDER BY id DESC LIMIT 1 OFFSET ?)`)
+      .bind(MAX_STORED_EVENTS)
+      .run();
+  } catch (e) {
+    console.error(`Failed to prune ${table} (non-fatal):`, String(e));
+  }
+}
+
 export function statsRoutes(): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
 
   // POST /click — record one click. Body: { cardId, day, clickedAt?, source? }
-  // Upserts the per-day aggregate and appends the raw event atomically.
   app.post('/click', async (c) => {
     const body = await c.req.json<{
       cardId?: unknown;
@@ -45,7 +66,7 @@ export function statsRoutes(): Hono<{ Bindings: Env }> {
     if (!cardId || cardId.length > 64) {
       return c.json({ ok: false, error: 'Invalid cardId', code: 'BAD_REQUEST' }, 400);
     }
-    if (!DAY_RE.test(day)) {
+    if (!isValidDay(day)) {
       return c.json({ ok: false, error: 'Invalid day', code: 'BAD_REQUEST' }, 400);
     }
     const clickedAt = normalizeTimestamp(body?.clickedAt);
@@ -69,6 +90,7 @@ export function statsRoutes(): Hono<{ Bindings: Env }> {
         .prepare('INSERT INTO click_events (card_id, clicked_at, day, source) VALUES (?, ?, ?, ?)')
         .bind(cardId, clickedAt, day, source),
     ]);
+    c.executionCtx.waitUntil(maybePrune(db, 'click_events'));
 
     const today = await db
       .prepare(`SELECT count FROM click_stats WHERE card_id = ? AND day = ?`)
@@ -82,7 +104,7 @@ export function statsRoutes(): Hono<{ Bindings: Env }> {
     return c.json({ ok: true, data: { today: today?.count ?? 1, total: total?.n ?? 1 } });
   });
 
-  // POST /search — record one executed web search.
+  // POST /search — record one executed web search when searchHistory is on.
   app.post('/search', async (c) => {
     const body = await c.req.json<{
       engineId?: unknown;
@@ -99,7 +121,7 @@ export function statsRoutes(): Hono<{ Bindings: Env }> {
     if (!query || query.length > 500) {
       return c.json({ ok: false, error: 'Invalid query', code: 'BAD_REQUEST' }, 400);
     }
-    if (!DAY_RE.test(day)) {
+    if (!isValidDay(day)) {
       return c.json({ ok: false, error: 'Invalid day', code: 'BAD_REQUEST' }, 400);
     }
     const searchedAt = normalizeTimestamp(body?.searchedAt);
@@ -107,10 +129,16 @@ export function statsRoutes(): Hono<{ Bindings: Env }> {
       return c.json({ ok: false, error: 'Invalid searchedAt', code: 'BAD_REQUEST' }, 400);
     }
 
+    const settings = await dbOf(c.env).getSettingsData();
+    if (settings.searchHistory === false) {
+      return c.json({ ok: true, data: { recorded: false } });
+    }
+
     await c.env.DB
       .prepare('INSERT INTO search_events (engine_id, query, day, searched_at) VALUES (?, ?, ?, ?)')
       .bind(engineId, query, day, searchedAt)
       .run();
+    c.executionCtx.waitUntil(maybePrune(c.env.DB, 'search_events'));
 
     return c.json({ ok: true, data: { recorded: true } });
   });
@@ -158,6 +186,33 @@ export function statsRoutes(): Hono<{ Bindings: Env }> {
         activities: activities.results ?? [],
       },
     });
+  });
+
+  // DELETE /api/stats?scope=searches|events|all — clear recorded stats/history.
+  app.delete('/', async (c) => {
+    const rawScope = c.req.query('scope');
+    const scope: ClearScope = rawScope === undefined ? 'all' : (rawScope as ClearScope);
+    if (!CLEAR_SCOPES.includes(scope)) {
+      return c.json({ ok: false, error: 'Invalid scope', code: 'BAD_REQUEST' }, 400);
+    }
+    const db = c.env.DB;
+    if (scope === 'searches') {
+      await db.prepare('DELETE FROM search_events').run();
+    } else if (scope === 'events') {
+      await db.batch([
+        db.prepare('DELETE FROM click_events'),
+        db.prepare('DELETE FROM search_events'),
+        db.prepare('DELETE FROM activity_events'),
+      ]);
+    } else {
+      await db.batch([
+        db.prepare('DELETE FROM click_stats'),
+        db.prepare('DELETE FROM click_events'),
+        db.prepare('DELETE FROM search_events'),
+        db.prepare('DELETE FROM activity_events'),
+      ]);
+    }
+    return c.json({ ok: true, data: { cleared: scope } });
   });
 
   return app;

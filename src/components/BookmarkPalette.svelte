@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Bookmark, Category } from '../lib/types';
   import { t } from '../lib/i18n';
-  import { trapFocus, truncateUrl } from '../lib/utils';
-  import CategoryIcon from './CategoryIcon.svelte';
+  import { trapFocus, truncateUrl, parseIcon, getFaviconUrls } from '../lib/utils';
+  import { getIconBlobUrl } from '../lib/iconCache.svelte';
+  import IconView from './IconView.svelte';
 
   let {
     bookmarks,
@@ -21,7 +22,6 @@
   let query = $state('');
   let scope = $state<'all' | 'current'>('all');
   let rawSelected = $state(0);
-  let inputEl: HTMLInputElement | undefined = $state();
   let listEl: HTMLDivElement | undefined = $state();
 
   const categoryById = $derived(new Map(categories.map((c) => [c.id, c])));
@@ -30,10 +30,6 @@
 
   function categoryName(categoryId: string): string {
     return categoryById.get(categoryId)?.name ?? t('grid.uncategorized');
-  }
-
-  function categoryIcon(categoryId: string): string {
-    return categoryById.get(categoryId)?.icon ?? 'openmoji:card-index-dividers';
   }
 
   let results = $derived.by(() => {
@@ -112,11 +108,6 @@
       onclose();
     }
   }
-
-  $effect(() => {
-    // Focus the input on mount; trapFocus uses the autofocus attribute too.
-    queueMicrotask(() => inputEl?.focus());
-  });
 </script>
 
 <div
@@ -143,7 +134,6 @@
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
       </svg>
       <input
-        bind:this={inputEl}
         type="text"
         value={query}
         oninput={(e) => setQuery(e.currentTarget.value)}
@@ -152,6 +142,7 @@
         aria-label={t('palette.placeholder')}
         autocomplete="off"
         spellcheck="false"
+        autofocus
         class="flex-1 min-w-0 bg-transparent outline-none text-sm text-text dark:text-text-dark placeholder:text-text-secondary/60 dark:placeholder:text-text-secondary-dark/60"
       />
       <kbd class="hidden sm:inline-flex items-center rounded-md border border-border/80 dark:border-border-dark/80 bg-bg dark:bg-bg-dark px-1.5 py-0.5 text-[10px] font-mono text-text-secondary dark:text-text-secondary-dark">Esc</kbd>
@@ -201,6 +192,9 @@
     {:else}
       <div bind:this={listEl} class="max-h-[55vh] overflow-y-auto thin-scroll p-2" role="listbox" aria-label={t('palette.placeholder')}>
         {#each results as bookmark, i (bookmark.id)}
+          {@const iconSrc = parseIcon(bookmark.icon)}
+          {@const isAuto = iconSrc.kind === 'none' || iconSrc.kind === 'favicon'}
+          {@const pinned = iconSrc.kind === 'favicon' ? iconSrc.source : ''}
           <button
             type="button"
             role="option"
@@ -210,8 +204,15 @@
             onmouseenter={() => (rawSelected = i)}
             class="w-full flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer {i === selected ? 'bg-bg dark:bg-bg-dark' : 'hover:bg-bg/60 dark:hover:bg-bg-dark/60'}"
           >
-            <span class="w-9 h-9 rounded-xl bg-bg/80 dark:bg-bg-dark/80 border border-border/60 dark:border-border-dark/60 flex items-center justify-center text-base shrink-0 overflow-hidden">
-              <CategoryIcon icon={categoryIcon(bookmark.categoryId)} />
+            <span class="w-9 h-9 rounded-xl bg-bg/80 dark:bg-bg-dark/80 border border-border/60 dark:border-border-dark/60 flex items-center justify-center shrink-0 overflow-hidden">
+              <IconView
+                source={iconSrc}
+                proxyUrl={isAuto ? getIconBlobUrl(bookmark.url, pinned) : ''}
+                fallbackUrls={getFaviconUrls(bookmark.url)}
+                title={bookmark.title}
+                url={bookmark.url}
+                size="sm"
+              />
             </span>
             <span class="flex-1 min-w-0">
               <span class="block truncate text-sm font-semibold text-text dark:text-text-dark">{bookmark.title}</span>

@@ -372,6 +372,7 @@
   clickEvents={statsEvents.clicks}
   searchEvents={statsEvents.searches}
   activityEvents={statsEvents.activities}
+  {statsRows}
   {bookmarks}
   {categories}
   everClickedCount={activeCards}

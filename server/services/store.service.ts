@@ -139,9 +139,10 @@ export function deleteBookmark(id: string): boolean {
   const data = getData();
   const idx = data.bookmarks.findIndex((b) => b.id === id);
   if (idx === -1) return false;
+  const title = data.bookmarks[idx].title;
   data.bookmarks.splice(idx, 1);
   saveData(data);
-  recordActivity('bookmark.delete', id);
+  recordActivity('bookmark.delete', id, { title });
   return true;
 }
 
@@ -228,6 +229,7 @@ export function deleteCategory(id: string, strategy: 'move' | 'cascade' = 'move'
   const data = getData();
   const idx = data.categories.findIndex((c) => c.id === id);
   if (idx === -1) return false;
+  const name = data.categories[idx].name;
   data.categories.splice(idx, 1);
 
   if (strategy === 'cascade') {
@@ -239,7 +241,7 @@ export function deleteCategory(id: string, strategy: 'move' | 'cascade' = 'move'
     });
   }
   saveData(data);
-  recordActivity('category.delete', id, { strategy });
+  recordActivity('category.delete', id, { strategy, name });
   return true;
 }
 
@@ -294,10 +296,30 @@ export function getSettings(): ViewSettings {
   if (typeof s.siteLogo !== 'string') s.siteLogo = '';
   if (typeof s.defaultEngine !== 'string' || !s.defaultEngine.trim()) s.defaultEngine = 'google';
   if (typeof s.clickBadge !== 'boolean') s.clickBadge = true;
-  return { allViewMode: s.allViewMode, cardSize: s.cardSize, siteName: s.siteName, siteLogo: s.siteLogo, defaultEngine: s.defaultEngine, clickBadge: s.clickBadge };
+  if (typeof s.searchHistory !== 'boolean') s.searchHistory = true;
+  return {
+    allViewMode: s.allViewMode,
+    cardSize: s.cardSize,
+    siteName: s.siteName,
+    siteLogo: s.siteLogo,
+    defaultEngine: s.defaultEngine,
+    clickBadge: s.clickBadge,
+    searchHistory: s.searchHistory,
+  };
 }
 
-export function updateSettings(patch: { allViewMode?: 'compact' | 'detail'; cardSize?: 'xs' | 'sm' | 'md' | 'lg'; siteName?: string; siteLogo?: string; defaultEngine?: string; clickBadge?: boolean }): ViewSettings {
+export function updateSettings(
+  patch: {
+    allViewMode?: 'compact' | 'detail';
+    cardSize?: 'xs' | 'sm' | 'md' | 'lg';
+    siteName?: string;
+    siteLogo?: string;
+    defaultEngine?: string;
+    clickBadge?: boolean;
+    searchHistory?: boolean;
+  },
+  opts: { recordActivity?: boolean } = {}
+): ViewSettings {
   const data = getData();
   const s = data.settings ?? (data.settings = { allViewMode: 'detail' } as any);
   if (s.allViewMode !== 'compact' && s.allViewMode !== 'detail') s.allViewMode = 'detail';
@@ -306,15 +328,28 @@ export function updateSettings(patch: { allViewMode?: 'compact' | 'detail'; card
   if (typeof s.siteLogo !== 'string') s.siteLogo = '';
   if (typeof s.defaultEngine !== 'string' || !s.defaultEngine.trim()) s.defaultEngine = 'google';
   if (typeof s.clickBadge !== 'boolean') s.clickBadge = true;
+  if (typeof s.searchHistory !== 'boolean') s.searchHistory = true;
   if (patch.allViewMode === 'compact' || patch.allViewMode === 'detail') s.allViewMode = patch.allViewMode;
   if (patch.cardSize === 'xs' || patch.cardSize === 'sm' || patch.cardSize === 'md' || patch.cardSize === 'lg') s.cardSize = patch.cardSize;
   if (typeof patch.siteName === 'string') s.siteName = patch.siteName.slice(0, 64).trim() || 'zyes';
   if (typeof patch.siteLogo === 'string') s.siteLogo = patch.siteLogo.slice(0, 256).trim();
   if (typeof patch.defaultEngine === 'string') s.defaultEngine = patch.defaultEngine.slice(0, 64).trim() || 'google';
   if (typeof patch.clickBadge === 'boolean') s.clickBadge = patch.clickBadge;
+  if (typeof patch.searchHistory === 'boolean') s.searchHistory = patch.searchHistory;
   saveData(data);
-  recordActivity('settings.update', '', { fields: Object.keys(patch) });
-  return { allViewMode: s.allViewMode, cardSize: s.cardSize, siteName: s.siteName, siteLogo: s.siteLogo, defaultEngine: s.defaultEngine, clickBadge: s.clickBadge };
+  if (opts.recordActivity !== false) {
+    const fields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
+    if (fields.length) recordActivity('settings.update', '', { fields });
+  }
+  return {
+    allViewMode: s.allViewMode,
+    cardSize: s.cardSize,
+    siteName: s.siteName,
+    siteLogo: s.siteLogo,
+    defaultEngine: s.defaultEngine,
+    clickBadge: s.clickBadge,
+    searchHistory: s.searchHistory,
+  };
 }
 
 // ── Click statistics (per-card per-day counters) ───────────────────────────
@@ -380,7 +415,7 @@ export function recordClick(
       day,
       source: event?.source ?? 'card',
     });
-    saveStatsEvents(events);
+    scheduleSaveStatsEvents(events);
   } catch (e) {
     console.error('Failed to record click event (non-fatal):', String(e));
   }
@@ -389,8 +424,12 @@ export function recordClick(
 
 // ── Raw event feeds (click events / searches / activity log) ───────────────
 // Stored apart from both data.json and click-stats.json in stats-events.json.
-// These are append-only facts used by future stats panels; failed writes are
-// non-fatal for activity/search tracking and never affect bookmark data.
+// Each feed is capped at MAX_STORED_EVENTS_PER_FEED and writes are debounced
+// (flushed on exit and explicit clears) so high-frequency events don't rewrite
+// the full JSON file synchronously on every request.
+const MAX_STORED_EVENTS_PER_FEED = 20000;
+const EVENTS_FLUSH_DEBOUNCE_MS = 1000;
+
 interface StatsEventStore {
   clicks: ClickEvent[];
   searches: SearchEvent[];
@@ -398,6 +437,9 @@ interface StatsEventStore {
 }
 
 let statsEventCache: StatsEventStore | null = null;
+let statsEventDirty = false;
+let statsEventFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let exitHookRegistered = false;
 
 function getStatsEventsPath(): string {
   return resolve(getDataDir(), 'stats-events.json');
@@ -405,6 +447,31 @@ function getStatsEventsPath(): string {
 
 function emptyStatsEvents(): StatsEventStore {
   return { clicks: [], searches: [], activities: [] };
+}
+
+function trimFeed<T>(rows: T[]): T[] {
+  return rows.length > MAX_STORED_EVENTS_PER_FEED ? rows.slice(-MAX_STORED_EVENTS_PER_FEED) : rows;
+}
+
+export function flushStatsEvents(): void {
+  if (statsEventFlushTimer) {
+    clearTimeout(statsEventFlushTimer);
+    statsEventFlushTimer = null;
+  }
+  if (!statsEventDirty || !statsEventCache) return;
+  try {
+    ensureDataDir();
+    writeFileAtomic.sync(getStatsEventsPath(), JSON.stringify(statsEventCache), 'utf-8');
+    statsEventDirty = false;
+  } catch (e) {
+    console.error('Failed to flush stats events (non-fatal):', String(e));
+  }
+}
+
+function registerExitFlush(): void {
+  if (exitHookRegistered) return;
+  exitHookRegistered = true;
+  process.once('exit', () => flushStatsEvents());
 }
 
 function loadStatsEvents(): StatsEventStore {
@@ -418,27 +485,64 @@ function loadStatsEvents(): StatsEventStore {
   try {
     const raw = JSON.parse(readFileSync(path, 'utf-8')) as Partial<StatsEventStore>;
     statsEventCache = {
-      clicks: Array.isArray(raw.clicks) ? raw.clicks : [],
-      searches: Array.isArray(raw.searches) ? raw.searches : [],
-      activities: Array.isArray(raw.activities) ? raw.activities : [],
+      clicks: Array.isArray(raw.clicks) ? trimFeed(raw.clicks) : [],
+      searches: Array.isArray(raw.searches) ? trimFeed(raw.searches) : [],
+      activities: Array.isArray(raw.activities) ? trimFeed(raw.activities) : [],
     };
-  } catch {
+  } catch (e) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupPath = `${path}.corrupt.${stamp}`;
+    console.error(`Failed to parse ${path}; backing up to ${backupPath}:`, String(e));
+    try {
+      copyFileSync(path, backupPath);
+    } catch (backupErr) {
+      console.error('Failed to back up corrupted stats-events.json:', String(backupErr));
+    }
     statsEventCache = emptyStatsEvents();
   }
   return statsEventCache;
 }
 
-function saveStatsEvents(store: StatsEventStore): void {
-  ensureDataDir();
+function scheduleSaveStatsEvents(store: StatsEventStore, immediate = false): void {
+  store.clicks = trimFeed(store.clicks);
+  store.searches = trimFeed(store.searches);
+  store.activities = trimFeed(store.activities);
   statsEventCache = store;
-  writeFileAtomic.sync(getStatsEventsPath(), JSON.stringify(store), 'utf-8');
+  statsEventDirty = true;
+  registerExitFlush();
+  if (immediate) {
+    flushStatsEvents();
+    return;
+  }
+  if (statsEventFlushTimer) return;
+  statsEventFlushTimer = setTimeout(() => {
+    statsEventFlushTimer = null;
+    flushStatsEvents();
+  }, EVENTS_FLUSH_DEBOUNCE_MS);
+  statsEventFlushTimer.unref?.();
+}
+
+export function clearStats(scope: 'searches' | 'events' | 'all' = 'all'): void {
+  const events = loadStatsEvents();
+  if (scope === 'searches') {
+    events.searches = [];
+    scheduleSaveStatsEvents(events, true);
+    return;
+  }
+  events.clicks = [];
+  events.searches = [];
+  events.activities = [];
+  scheduleSaveStatsEvents(events, true);
+  if (scope === 'all') {
+    saveClickStats({});
+  }
 }
 
 export function recordSearch(event: SearchEvent): void {
   try {
     const events = loadStatsEvents();
     events.searches.push(event);
-    saveStatsEvents(events);
+    scheduleSaveStatsEvents(events);
   } catch (e) {
     console.error('Failed to record search event (non-fatal):', String(e));
   }
@@ -453,7 +557,7 @@ export function recordActivity(kind: string, targetId = '', meta: Record<string,
       meta: typeof meta === 'string' ? meta : JSON.stringify(meta),
       createdAt: new Date().toISOString(),
     });
-    saveStatsEvents(events);
+    scheduleSaveStatsEvents(events);
   } catch (e) {
     console.error('Failed to record activity event (non-fatal):', String(e));
   }
@@ -560,6 +664,7 @@ function parseImport(raw: unknown): { categories: Category[]; bookmarks: Bookmar
     siteLogo: typeof sIn.siteLogo === 'string' ? sIn.siteLogo : '',
     defaultEngine: typeof sIn.defaultEngine === 'string' && sIn.defaultEngine.trim() ? sIn.defaultEngine.slice(0, 64).trim() : 'google',
     clickBadge: typeof sIn.clickBadge === 'boolean' ? sIn.clickBadge : true,
+    searchHistory: typeof sIn.searchHistory === 'boolean' ? sIn.searchHistory : true,
   };
 
   return { categories, bookmarks: validBookmarks, settings };
@@ -596,7 +701,8 @@ export function importData(raw: unknown): { ok: true; settings: ViewSettings } |
   saveData(data);
 
   // Persist settings through updateSettings so defaults/validation apply.
-  const settings = updateSettings(parsed.settings);
+  // Suppress the nested settings.update log so one import yields one entry.
+  const settings = updateSettings(parsed.settings, { recordActivity: false });
   recordActivity('data.import', '', { categories: parsed.categories.length, bookmarks: parsed.bookmarks.length });
   return { ok: true, settings };
 }

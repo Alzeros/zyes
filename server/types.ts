@@ -46,6 +46,8 @@ export interface ViewSettings {
   // Whether cards clicked today show the click-count badge (mirror of the
   // Worker's click_badge settings key; defaults to true when unset).
   clickBadge?: boolean;
+  // Whether executed web searches are recorded in search_events (defaults to true).
+  searchHistory?: boolean;
 }
 
 export interface AppData {

@@ -8,16 +8,17 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     return { ok: true, data: settings };
   });
 
-  // PUT /api/settings/view — update any subset of { allViewMode, cardSize, siteName, siteLogo, defaultEngine, clickBadge }.
+  // PUT /api/settings/view — update any subset of { allViewMode, cardSize, siteName, siteLogo, defaultEngine, clickBadge, searchHistory }.
   // Each field is validated; an invalid value rejects the whole request.
   fastify.put('/view', async (request, reply) => {
-    const body = request.body as {
+    const body = (request.body ?? {}) as {
       allViewMode?: string;
       cardSize?: string;
       siteName?: unknown;
       siteLogo?: unknown;
       defaultEngine?: unknown;
       clickBadge?: unknown;
+      searchHistory?: unknown;
     };
 
     if (body.allViewMode !== undefined && body.allViewMode !== 'compact' && body.allViewMode !== 'detail') {
@@ -54,6 +55,13 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       }
       clickBadge = body.clickBadge;
     }
+    let searchHistory: boolean | undefined;
+    if (body.searchHistory !== undefined) {
+      if (typeof body.searchHistory !== 'boolean') {
+        return reply.status(400).send({ ok: false, error: 'Invalid searchHistory', code: 'INVALID_MODE' });
+      }
+      searchHistory = body.searchHistory;
+    }
 
     const settings = store.updateSettings({
       allViewMode: body.allViewMode as 'compact' | 'detail' | undefined,
@@ -62,6 +70,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       siteLogo,
       defaultEngine,
       clickBadge,
+      searchHistory,
     });
     return { ok: true, data: settings };
   });

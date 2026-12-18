@@ -49,7 +49,7 @@ const ICON_GLYPHS = {
   code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/>',
   book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  video: '<path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-3.5L5 21z"/>',
+  video: '<rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 8.5 16 12 10 15.5" fill="#fff" stroke="none"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   sparkles: '<path d="M12 3l1.7 4.5L18 9.2l-4.3 1.7L12 15.4l-1.7-4.5L6 9.2l4.3-1.7z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/><path d="M5 15l.6 1.5L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.5z"/>',
   server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
@@ -59,16 +59,18 @@ const ICON_GLYPHS = {
 type GlyphName = keyof typeof ICON_GLYPHS;
 
 const KEYWORD_ICONS: { icon: GlyphName; re: RegExp }[] = [
-  { icon: 'mail', re: /gmail|outlook|proton|hotmail|mail|邮箱|邮件|郵箱/ },
+  { icon: 'mail', re: /gmail|outlook|proton|hotmail|webmail|(?:^|[^a-z])e?mail(?:[^a-z]|$)|邮箱|邮件|郵箱/ },
   { icon: 'code', re: /github|gitlab|gitee|bitbucket|codeberg|codepen|代码|源码|编程/ },
-  { icon: 'book', re: /notion|docs?\b|wiki|语雀|yuque|手册|文档|笔记/ },
+  { icon: 'book', re: /notion|(?:^|[^a-z])docs?(?:[^a-z]|$)|wiki|语雀|yuque|手册|文档|笔记/ },
   { icon: 'music', re: /music|spotify|podcast|网易云|音乐|音频|播客/ },
   { icon: 'video', re: /youtube|bilibili|哔哩|netflix|twitch|vimeo|影视|视频|电影|追剧/ },
-  { icon: 'chat', re: /v2ex|zhihu|知乎|reddit|discord|forum|bbs\b|论坛|社区|聊天|问答/ },
+  { icon: 'chat', re: /v2ex|zhihu|知乎|reddit|discord|(?:^|[^a-z])(?:forum|bbs)(?:[^a-z]|$)|论坛|社区|聊天|问答/ },
   { icon: 'sparkles', re: /(?:^|[^a-z])(?:ai|gpt)(?:[^a-z]|$)|chatgpt|claude|gemini|openai|人工智能|大模型/ },
-  { icon: 'server', re: /cloudflare|server|vps\b|panel|控制台|控制面板|服务器|运维|主机/ },
-  { icon: 'search', re: /google|bing|baidu|duckduckgo|search|搜索/ },
+  { icon: 'server', re: /cloudflare|(?:^|[^a-z])(?:server|vps|panel)(?:[^a-z]|$)|控制台|控制面板|服务器|运维|主机/ },
+  { icon: 'search', re: /(?:^|[^a-z])(?:search|duckduckgo)(?:[^a-z]|$)|搜索/ },
 ];
+
+const EXACT_SEARCH_NAMES = new Set(['google', 'bing', 'baidu', 'google search', 'bing search', 'baidu search', '谷歌', '必应', '百度']);
 
 function hash32(str: string, seed = 0): number {
   let h = (2166136261 ^ seed) >>> 0;
@@ -128,9 +130,9 @@ function extractMark(rawName: string): { mark: string; cjk: boolean } {
   if (meaningful.length === 0) return { mark: 'Z', cjk: false };
 
   // Short all-caps acronyms ("AI 工具", "UI 设计") read better as-is.
-  const firstToken = firstMeaningfulChars(meaningful[0], 3);
-  if (meaningful.length === 2 && /^[A-Z0-9]{2,3}$/.test(firstToken)) {
-    return { mark: firstToken, cjk: false };
+  // Check the full first token so "ADMIN Panel" yields "AP", not "ADM".
+  if (meaningful.length === 2 && /^[A-Z0-9]{2,3}$/.test(meaningful[0])) {
+    return { mark: meaningful[0], cjk: false };
   }
 
   // Multiple words -> initials of the first up to three words:
@@ -156,12 +158,18 @@ function wordmarkText(mark: string, x: number, y: number, size: number, anchor: 
   );
 }
 
+const DROP_SHADOW_FILTER =
+  `<filter id="ds" x="-25%" y="-25%" width="150%" height="150%">` +
+  `<feDropShadow dx="0" dy="1.6" stdDeviation="1.1" flood-color="#000" flood-opacity="0.24"/>` +
+  `</filter>`;
+
 function keywordSvg(icon: GlyphName, c1: string, c2: string): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">` +
     `<defs>` +
     `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>` +
     `<radialGradient id="h" cx="0.22" cy="0.16" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity="0.30"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+    DROP_SHADOW_FILTER +
     `</defs>` +
     `<rect width="96" height="96" fill="url(#g)"/>` +
     `<rect width="96" height="96" fill="url(#h)"/>` +
@@ -195,10 +203,7 @@ function monogramSvg(mark: string, cjk: boolean, c1: string, c2: string, h2: num
   let text = '';
 
   // Shared base layers.
-  const filterDef =
-    `<filter id="ds" x="-25%" y="-25%" width="150%" height="150%">` +
-    `<feDropShadow dx="0" dy="1.6" stdDeviation="1.1" flood-color="#000" flood-opacity="0.24"/>` +
-    `</filter>`;
+  const filterDef = DROP_SHADOW_FILTER;
 
   if (style === 0) {
     // Centered classic + underline accent.
@@ -271,11 +276,15 @@ function monogramSvg(mark: string, cjk: boolean, c1: string, c2: string, h2: num
   );
 }
 
+const MAX_CACHE_ENTRIES = 500;
 const cache = new Map<string, string>();
 
-function hostOf(url: string): string {
+function hostOf(urlOrHost: string): string {
+  const trimmed = (urlOrHost || '').trim();
+  if (!trimmed || /\s/.test(trimmed)) return '';
   try {
-    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+    const candidate = trimmed.includes('://') ? trimmed : `https://${trimmed}`;
+    return new URL(candidate).hostname.toLowerCase().replace(/^www\./, '');
   } catch {
     return '';
   }
@@ -296,14 +305,20 @@ export function getGeneratedSiteIcon(name: string, urlOrHost = ''): string {
   const h2 = hash32(normalizedName, 0x9e3779b9);
   const [c1, c2] = PALETTES[h1 % PALETTES.length];
   const context = `${seedName} ${host}`.toLowerCase();
-  const matched = KEYWORD_ICONS.find((entry) => entry.re.test(context));
+  const matchedIcon: GlyphName | null =
+    KEYWORD_ICONS.find((entry) => entry.re.test(context))?.icon ??
+    (EXACT_SEARCH_NAMES.has(normalizedName) ? 'search' : null);
   const markInfo = extractMark(seedName);
 
-  const svg = matched
-    ? keywordSvg(matched.icon, c1, c2)
+  const svg = matchedIcon
+    ? keywordSvg(matchedIcon, c1, c2)
     : monogramSvg(markInfo.mark, markInfo.cjk, c1, c2, h2);
 
   const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
   cache.set(key, dataUrl);
   return dataUrl;
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
-  import type { ActivityEvent, Bookmark, Category, ClickEvent, ClickSource, SearchEvent } from '../lib/types';
+  import type { ActivityEvent, Bookmark, Category, ClickEvent, ClickSource, ClickStatRow, SearchEvent } from '../lib/types';
 
   // "Usage profile" bento section of the stats modal: derives fun insights
   // from the raw event feeds (clicks with timestamps/source, searches, activity)
@@ -10,6 +10,7 @@
     clickEvents = [],
     searchEvents = [],
     activityEvents = [],
+    statsRows = [],
     bookmarks,
     categories,
     everClickedCount = 0,
@@ -17,6 +18,7 @@
     clickEvents?: ClickEvent[];
     searchEvents?: SearchEvent[];
     activityEvents?: ActivityEvent[];
+    statsRows?: ClickStatRow[];
     bookmarks: Bookmark[];
     categories: Category[];
     everClickedCount?: number;
@@ -108,7 +110,7 @@
   let personaKey = $derived.by(() => {
     const h = peakWindow.start;
     if (h >= 20 || h < 4) return 'stats.profile.persona.night';
-    if (h >= 5 && h < 9) return 'stats.profile.persona.early';
+    if (h >= 4 && h < 9) return 'stats.profile.persona.early';
     if (h >= 13 && h < 17) return 'stats.profile.persona.afternoon';
     return 'stats.profile.persona.day';
   });
@@ -140,7 +142,7 @@
   let sourceCounts = $derived.by(() => {
     const counts: Record<ClickSource, number> = { card: 0, menu: 0, palette: 0 };
     for (const e of validClicks) {
-      if (e.source in counts) counts[e.source] += 1;
+      if (Object.prototype.hasOwnProperty.call(counts, e.source)) counts[e.source] += 1;
     }
     return counts;
   });
@@ -241,7 +243,18 @@
     return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`;
   }
 
-  function activityTrail(kind: string, targetId: string): { kind: TrailItem['kind']; prefix: string; target?: string } {
+  function parseMetaField(meta: string, key: 'title' | 'name'): string | undefined {
+    if (!meta) return undefined;
+    try {
+      const obj = JSON.parse(meta) as Record<string, unknown>;
+      const val = obj?.[key];
+      return typeof val === 'string' && val.trim() ? val.trim() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function activityTrail(kind: string, targetId: string, meta = ''): { kind: TrailItem['kind']; prefix: string; target?: string } {
     const bookmarkTitle = cardById.get(targetId)?.title;
     const categoryName = catNameById.get(targetId);
     switch (kind) {
@@ -249,8 +262,12 @@
         return { kind: 'add', prefix: t('stats.profile.actAddBookmark'), target: bookmarkTitle };
       case 'bookmark.update':
         return { kind: 'edit', prefix: t('stats.profile.actEditBookmark'), target: bookmarkTitle };
-      case 'bookmark.delete':
-        return { kind: 'edit', prefix: t('stats.profile.actDeleteBookmark') };
+      case 'bookmark.delete': {
+        const deletedTitle = parseMetaField(meta, 'title');
+        return deletedTitle
+          ? { kind: 'edit', prefix: t('stats.profile.actDeleteBookmarkNamed'), target: deletedTitle }
+          : { kind: 'edit', prefix: t('stats.profile.actDeleteBookmark') };
+      }
       case 'bookmark.reorder':
         return { kind: 'edit', prefix: t('stats.profile.actReorderBookmarks') };
       case 'bookmark.reassign':
@@ -259,8 +276,12 @@
         return { kind: 'add', prefix: t('stats.profile.actAddCategory'), target: categoryName };
       case 'category.update':
         return { kind: 'edit', prefix: t('stats.profile.actEditCategory'), target: categoryName };
-      case 'category.delete':
-        return { kind: 'edit', prefix: t('stats.profile.actDeleteCategory') };
+      case 'category.delete': {
+        const deletedName = parseMetaField(meta, 'name');
+        return deletedName
+          ? { kind: 'edit', prefix: t('stats.profile.actDeleteCategoryNamed'), target: deletedName }
+          : { kind: 'edit', prefix: t('stats.profile.actDeleteCategory') };
+      }
       case 'category.reorder':
         return { kind: 'edit', prefix: t('stats.profile.actReorderCategories') };
       case 'engine.update':
@@ -320,7 +341,7 @@
     for (const e of activityEvents) {
       const ts = new Date(e.createdAt).getTime();
       if (Number.isNaN(ts)) continue;
-      const info = activityTrail(e.kind, e.targetId);
+      const info = activityTrail(e.kind, e.targetId, e.meta);
       rows.push({
         timestamp: ts,
         item: {
@@ -349,6 +370,11 @@
       const prev = lastClickByCard.get(e.cardId) ?? 0;
       if (ts > prev) lastClickByCard.set(e.cardId, ts);
     }
+    const lastDayByCard = new Map<string, string>();
+    for (const r of statsRows) {
+      const prev = lastDayByCard.get(r.cardId);
+      if (!prev || r.day > prev) lastDayByCard.set(r.cardId, r.day);
+    }
     for (const b of bookmarks) {
       try {
         const host = new URL(b.url).hostname.toLowerCase().replace(/^www\./, '');
@@ -359,7 +385,19 @@
     let dormant = 0;
     for (const b of bookmarks) {
       const last = lastClickByCard.get(b.id);
-      if (last && last < cutoff) dormant += 1;
+      if (last !== undefined) {
+        if (last < cutoff) dormant += 1;
+        continue;
+      }
+      const lastDay = lastDayByCard.get(b.id);
+      if (lastDay) {
+        const dayEnd = new Date(`${lastDay}T23:59:59`).getTime();
+        if (!Number.isNaN(dayEnd) && dayEnd < cutoff) dormant += 1;
+        continue;
+      }
+      // Never clicked at all: count as dormant once the bookmark itself is >30d old.
+      const created = new Date(b.createdAt).getTime();
+      if (!Number.isNaN(created) && created < cutoff) dormant += 1;
     }
     const clicked = Math.min(everClickedCount, total);
     return {

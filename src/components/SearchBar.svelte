@@ -6,7 +6,7 @@
   import { reportSearch } from '../lib/api';
   import { t } from '../lib/i18n';
 
-  let { searchEngines, lang, defaultEngine }: { searchEngines: SearchEngine[]; lang: string; defaultEngine: string } = $props();
+  let { searchEngines, lang, defaultEngine, searchHistory = true }: { searchEngines: SearchEngine[]; lang: string; defaultEngine: string; searchHistory?: boolean } = $props();
 
   const ENGINE_KEY = 'zyes_active_engine';
 
@@ -45,7 +45,7 @@
 
   function doSearch() {
     if (!query.trim() || !activeEngine) return;
-    reportSearch(activeEngine.id, query);
+    if (searchHistory) reportSearch(activeEngine.id, query);
     const url = activeEngine.url.replace('{query}', encodeURIComponent(query.trim()));
     window.open(url, '_blank', 'noopener,noreferrer');
   }
