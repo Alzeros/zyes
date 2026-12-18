@@ -90,42 +90,61 @@ function escapeXml(s: string): string {
 
 const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
 
-function firstMeaningfulChars(value: string, max = 2): string {
+function firstMeaningfulChars(value: string, max = 3): string {
   return Array.from(value).filter((ch) => /[\p{L}\p{N}]/u.test(ch)).slice(0, max).join('');
 }
 
-// Derive a short 1-2 character mark directly from the site name.
+function firstMeaningfulChar(value: string): string {
+  return firstMeaningfulChars(value, 1);
+}
+
+// Derive a short 1-3 character mark directly from the site name.
 function extractMark(rawName: string): { mark: string; cjk: boolean } {
   const cleaned = (rawName || '').trim().replace(/\.[a-z]{2,}$/i, '');
   if (!cleaned) return { mark: 'Z', cjk: false };
 
-  if (CJK_RE.test(cleaned)) {
-    const chars = firstMeaningfulChars(cleaned, 2);
-    return { mark: chars || 'Z', cjk: true };
+  // Names that start with CJK: use up to 3 characters for exact 2/3-char
+  // names (豆瓣 -> 豆瓣, 少数派 -> 少数派), but avoid awkward mid-word
+  // truncation on longer names (个人主页 -> 个人, 哔哩哔哩 -> 哔哩).
+  const firstChar = firstMeaningfulChar(cleaned);
+  if (firstChar && CJK_RE.test(firstChar)) {
+    const all = Array.from(cleaned).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+    const chars = all.length <= 3 ? all.slice(0, 3) : all.slice(0, 2);
+    return { mark: chars.join('') || 'Z', cjk: true };
   }
 
-  // Split camelCase and separators so "GitHub" / "Docker Hub" -> GH / DH.
-  const spaced = cleaned.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  // Split words on separators AND camelCase boundaries so "Docker Hub",
+  // "DockerHub", "docker-hub" all yield the same tokens ["Docker", "Hub"].
+  // The first pass also splits acronym runs: XMLHttpRequest -> XML Http Request.
+  const spaced = cleaned
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2');
   const words = spaced
-    .split(/[\s\-_·|/\\.,:;!?()[\]{}<>"'“”‘’]+/)
+    .split(/[\s\-_·|\\.,:;!?()[\]{}<>"'“”‘’/]+/)
     .map((w) => w.trim())
     .filter(Boolean);
   const meaningful = words.filter((w) => firstMeaningfulChars(w, 1));
 
   if (meaningful.length === 0) return { mark: 'Z', cjk: false };
 
-  if (meaningful.length >= 2) {
-    const first = firstMeaningfulChars(meaningful[0], 2);
-    // Short all-caps acronyms ("AI 工具", "UI 设计") read better as-is.
-    if (/^[A-Z0-9]{2,3}$/.test(first)) return { mark: first, cjk: false };
-    const a = firstMeaningfulChars(meaningful[0], 1);
-    const b = firstMeaningfulChars(meaningful[1], 1);
-    return { mark: (a + b).toUpperCase(), cjk: false };
+  // Short all-caps acronyms ("AI 工具", "UI 设计") read better as-is.
+  const firstToken = firstMeaningfulChars(meaningful[0], 3);
+  if (meaningful.length === 2 && /^[A-Z0-9]{2,3}$/.test(firstToken)) {
+    return { mark: firstToken, cjk: false };
   }
 
-  const word = meaningful[0];
-  if (/^[A-Z0-9]{2,4}$/.test(word) && word.length <= 2) return { mark: word, cjk: false };
-  return { mark: firstMeaningfulChars(word, 2).toUpperCase(), cjk: false };
+  // Multiple words -> initials of the first up to three words:
+  // Docker Hub / DockerHub -> DH, Visual Studio Code -> VSC, GitHub -> GH.
+  if (meaningful.length >= 2) {
+    return {
+      mark: meaningful.slice(0, 3).map((w) => firstMeaningfulChars(w, 1)).join('').toUpperCase(),
+      cjk: false,
+    };
+  }
+
+  // Single word -> first 3 meaningful characters (haruka -> HAR, Figma -> FIG).
+  // Short single words stay shorter (AI -> AI, V2 -> V2).
+  return { mark: firstMeaningfulChars(meaningful[0], 3).toUpperCase(), cjk: false };
 }
 
 function wordmarkText(mark: string, x: number, y: number, size: number, anchor: 'middle' | 'start', spacing: number): string {
@@ -157,9 +176,19 @@ function monogramSvg(mark: string, cjk: boolean, c1: string, c2: string, h2: num
   const len = Array.from(mark).length;
   const style = (h2 >>> 2) % 8;
   const isCjkMark = cjk || CJK_RE.test(mark);
-  let fontSize = len <= 1 ? 47 : isCjkMark ? 32 : 40;
-  let spacing = len <= 1 ? 0 : isCjkMark ? 0 : -2;
-  if (style === 1 || style === 5) fontSize -= 2;
+  let fontSize: number;
+  let spacing: number;
+  if (len <= 1) {
+    fontSize = 47;
+    spacing = 0;
+  } else if (len === 2) {
+    fontSize = isCjkMark ? 32 : 40;
+    spacing = isCjkMark ? 0 : -2;
+  } else {
+    fontSize = isCjkMark ? 24 : 31;
+    spacing = isCjkMark ? 0 : -1.5;
+  }
+  if (style === 1 || style === 5) fontSize -= len >= 3 ? 1 : 2;
   if (style === 4) fontSize -= 1;
 
   let decoration = '';
@@ -256,7 +285,9 @@ export function getGeneratedSiteIcon(name: string, urlOrHost = ''): string {
   const rawName = (name || '').trim();
   const host = urlOrHost.includes('://') || urlOrHost.includes('.') ? hostOf(urlOrHost) : (urlOrHost || '').toLowerCase();
   const seedName = rawName || host || 'zyes';
-  const key = `${seedName.toLowerCase()}|${host}`;
+  // Preserve case in the cache key: camelCase boundaries (DockerHub) affect
+  // the extracted mark, so it must not collide with lowercase "dockerhub".
+  const key = `${seedName}|${host}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
