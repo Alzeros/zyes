@@ -123,12 +123,22 @@
           <Icon icon={logoSrc.name} width={18} height={18} class="shrink-0" inline />
         </span>
         <span class="font-bold text-lg tracking-tight text-text dark:text-text-dark">{siteName || 'zyes'}</span>
-      {:else}
+      {:else if logoSrc.kind === 'emoji'}
+        <span class="inline-grid place-items-center w-7 h-7 rounded-lg bg-text/5 dark:bg-text-dark/10 text-base leading-none">{logoSrc.char}</span>
+        <span class="font-bold text-lg tracking-tight text-text dark:text-text-dark">{siteName || 'zyes'}</span>
+      {:else if logoSrc.kind === 'image'}
         <!-- Custom image logo + site title -->
         <img src={logoSrc.url} alt="" class="shrink-0 object-contain h-7 w-auto max-w-[120px] rounded-md" />
         {#if siteName}
           <span class="font-bold text-lg tracking-tight text-text dark:text-text-dark truncate max-w-[150px]">{siteName}</span>
         {/if}
+      {:else}
+        <span class="inline-grid place-items-center w-7 h-7 rounded-lg bg-text/5 dark:bg-text-dark/10 text-text dark:text-text-dark">
+          <svg width="18" height="22" viewBox="6 5 17 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M 9 8 H 22 L 10 24 H 23" stroke="currentColor" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square" />
+          </svg>
+        </span>
+        <span class="zyes-word text-xl font-bold tracking-tight">{siteName || 'zyes'}</span>
       {/if}
     </a>
 

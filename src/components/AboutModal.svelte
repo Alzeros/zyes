@@ -48,9 +48,21 @@
         <Icon icon={logoSrc.name} width={32} height={32} class="shrink-0" inline />
       </div>
       <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
-    {:else}
+    {:else if logoSrc.kind === 'emoji'}
+      <div class="mx-auto mb-4 w-14 h-14 rounded-2xl bg-text/5 dark:bg-text-dark/10 border border-border/60 dark:border-border-dark/60 flex items-center justify-center text-3xl leading-none shadow-xs">
+        {logoSrc.char}
+      </div>
+      <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
+    {:else if logoSrc.kind === 'image'}
       <div class="mx-auto mb-4 flex items-center justify-center" style="height:56px">
         <img src={logoSrc.url} alt="" class="shrink-0 object-contain w-auto max-h-14 rounded-xl" />
+      </div>
+      <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
+    {:else}
+      <div class="mx-auto mb-4 w-14 h-14 rounded-2xl bg-text/5 dark:bg-text-dark/10 border border-border/60 dark:border-border-dark/60 flex items-center justify-center text-text dark:text-text-dark shadow-xs">
+        <svg width="26" height="34" viewBox="6 5 17 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M 9 8 H 22 L 10 24 H 23" stroke="currentColor" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square" />
+        </svg>
       </div>
       <h2 id="about-title" class="text-xl font-bold mb-1 text-text dark:text-text-dark tracking-tight">{siteName || 'Zyes'}</h2>
     {/if}

@@ -110,24 +110,36 @@ export function getInitialColor(name: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
+import { parseGeneratedSpec, type GeneratedIconOptions } from './fallbackIcon';
+
 // A custom bookmark icon source: iconify (prefix "iconify:"), a remote image
-// URL, an auto favicon pinned to one proxy source (prefix "favicon:"),
-// a name-generated badge, or none (full auto chain with generated fallback).
+// URL, an emoji, an auto favicon pinned to one proxy source (prefix "favicon:"),
+// a name-generated badge (optional "generated:..." params), or none (auto chain).
 export const GENERATED_ICON = 'generated';
 
 export type IconSource =
-  | { kind: 'iconify'; name: string }     // e.g. "mdi:github"
-  | { kind: 'image'; url: string }        // http(s) image URL
-  | { kind: 'favicon'; source: string }   // auto favicon via ONE pinned proxy source
-  | { kind: 'generated' }                 // force the name-seeded generated badge
-  | { kind: 'none' };                     // auto favicon (proxy chain, first hit wins)
+  | { kind: 'iconify'; name: string }                        // e.g. "mdi:github"
+  | { kind: 'image'; url: string }                           // http(s) image URL
+  | { kind: 'emoji'; char: string }                          // literal emoji (e.g. "🚀")
+  | { kind: 'favicon'; source: string }                      // auto favicon via ONE pinned proxy source
+  | { kind: 'generated'; options: GeneratedIconOptions }     // force the generated badge (+ optional overrides)
+  | { kind: 'none' };                                        // auto favicon (proxy chain, first hit wins)
+
+function isEmojiIcon(v: string): boolean {
+  if (!v || v.length > 16 || /\s/.test(v) || v.includes(':') || v.includes('/')) return false;
+  return /\p{Extended_Pictographic}/u.test(v) || /^[\u{1F1E6}-\u{1F1FF}]{2}$/u.test(v);
+}
 
 export function parseIcon(icon: string | null | undefined): IconSource {
   if (!icon) return { kind: 'none' };
   const v = icon.trim();
   if (!v) return { kind: 'none' };
   if (v === GENERATED_ICON || v.startsWith(`${GENERATED_ICON}:`)) {
-    return { kind: 'generated' };
+    return { kind: 'generated', options: parseGeneratedSpec(v) };
+  }
+  if (v.startsWith('emoji:')) {
+    const char = v.slice('emoji:'.length).trim();
+    return char ? { kind: 'emoji', char: Array.from(char).slice(0, 2).join('') } : { kind: 'none' };
   }
   if (v.startsWith('iconify:')) {
     const name = v.slice('iconify:'.length).trim();
@@ -149,6 +161,7 @@ export function parseIcon(icon: string | null | undefined): IconSource {
   }
   // Bare iconify name like "mdi:github" (contains a colon) — treat as iconify.
   if (v.includes(':')) return { kind: 'iconify', name: v };
+  if (isEmojiIcon(v)) return { kind: 'emoji', char: v };
   return { kind: 'none' };
 }
 

@@ -435,6 +435,8 @@
                 <div class="shrink-0 w-11 h-11 rounded-2xl bg-bg dark:bg-bg-dark border border-border/80 dark:border-border-dark/80 flex items-center justify-center overflow-hidden shadow-2xs">
                   {#if logoPreview.kind === 'iconify'}
                     <Icon icon={logoPreview.name} width={26} height={26} class="shrink-0 text-text dark:text-text-dark" inline />
+                  {:else if logoPreview.kind === 'emoji'}
+                    <span class="text-2xl leading-none">{logoPreview.char}</span>
                   {:else if logoPreview.kind === 'image'}
                     <img src={logoPreview.url} alt="" class="shrink-0 object-contain w-full h-full p-1" />
                   {:else}

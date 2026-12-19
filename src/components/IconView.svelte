@@ -27,7 +27,8 @@
     class?: string;              // extra classes for the outer box (e.g. aspect-square)
   } = $props();
 
-  let fallbackSrc = $derived(getGeneratedSiteIcon(title || '', url));
+  let generatedOptions = $derived(source.kind === 'generated' ? source.options : undefined);
+  let fallbackSrc = $derived(getGeneratedSiteIcon(title || '', url, generatedOptions));
 
   // pixel sizes per slot (ignored when fill is true)
   const slot = $derived({ sm: 'w-8 h-8', md: 'w-12 h-12', lg: 'w-14 h-14' }[size]);
@@ -55,12 +56,17 @@
   // advance to the next source; when all fail, show the initial-letter fallback.
   let sourceIdx = $state(0);
   let allFailed = $state(false);
+  let imageFailed = $state(false);
 
-  // Reset when the candidate list changes (new bookmark being edited, etc).
+  // Reset when the candidate list or custom image URL changes.
   $effect(() => {
     void tryList;
     sourceIdx = 0;
     allFailed = false;
+  });
+  $effect(() => {
+    void (source.kind === 'image' ? source.url : '');
+    imageFailed = false;
   });
 
   // Fill mode stretches the image to cover the box (so the outer rounded +
@@ -84,13 +90,24 @@
       height={fill ? '100%' : iconFwd}
       style={fill ? 'padding: 2%' : ''}
     />
-  {:else if source.kind === 'image'}
+  {:else if source.kind === 'emoji'}
+    <span
+      class="leading-none select-none flex items-center justify-center w-full h-full {fill ? 'text-2xl sm:text-3xl' : size === 'lg' ? 'text-2xl' : size === 'sm' ? 'text-xl' : 'text-xl'}"
+      aria-hidden="true"
+    >{source.char}</span>
+  {:else if source.kind === 'image' && !imageFailed}
     <!-- Fill mode: let the image fill the whole box (no padding) so favicons
          use all the available space above the title bar; object-contain keeps
-         the source's aspect ratio. The outer rounded-lg + overflow-hidden clips
-         the image to the card's corner radius. -->
-    <img src={source.url} alt="" decoding="async" class="object-contain w-full h-full" style={fill ? '' : 'padding: 2%'} />
-  {:else if source.kind !== 'generated' && !allFailed && tryList[sourceIdx]}
+         the source's aspect ratio. Falls back to the generated emblem on error. -->
+    <img
+      src={source.url}
+      alt=""
+      decoding="async"
+      class="object-contain w-full h-full"
+      style={fill ? '' : 'padding: 10%'}
+      onerror={() => { imageFailed = true; }}
+    />
+  {:else if source.kind !== 'generated' && source.kind !== 'image' && !allFailed && tryList[sourceIdx]}
     <!-- No loading="lazy": tryList[0] is usually a blob: URL from the local
          icon cache (instant, and some browsers defer-load blob: images
          unpredictably), and card icons sit in a small above-the-fold grid

@@ -212,6 +212,7 @@
                 title={bookmark.title}
                 url={bookmark.url}
                 size="sm"
+                class="w-full h-full"
               />
             </span>
             <span class="flex-1 min-w-0">

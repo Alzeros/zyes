@@ -189,7 +189,7 @@
     {/if}
     <div class="flex items-start gap-3 mb-1.5">
       <div class="w-10 h-10 rounded-xl bg-bg/60 dark:bg-bg-dark/60 flex items-center justify-center shrink-0 border border-border/60 dark:border-border-dark/60 overflow-hidden">
-        <IconView source={iconSource} proxyUrl={proxyUrl} fallbackUrls={getFaviconUrls(bookmark.url)} title={bookmark.title} url={bookmark.url} size="sm" />
+        <IconView source={iconSource} proxyUrl={proxyUrl} fallbackUrls={getFaviconUrls(bookmark.url)} title={bookmark.title} url={bookmark.url} size="sm" class="w-full h-full" />
       </div>
       <div class="flex-1 min-w-0">
         <h3 class="font-semibold text-text dark:text-text-dark truncate {spec.detailTitle}">{bookmark.title}</h3>

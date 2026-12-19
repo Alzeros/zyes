@@ -88,8 +88,17 @@
           <span class="zyes-word text-4xl font-bold tracking-tight">yes</span>
         {:else if logoSrc.kind === 'iconify'}
           <Icon icon={logoSrc.name} width={36} height={36} class="shrink-0" inline />
-        {:else}
+        {:else if logoSrc.kind === 'emoji'}
+          <span class="text-3xl leading-none">{logoSrc.char}</span>
+        {:else if logoSrc.kind === 'image'}
           <img src={logoSrc.url} alt="" class="shrink-0 object-contain w-auto" style="max-height:36px" />
+        {:else}
+          <span class="zyes-mark inline-grid place-items-center" style="width:28px;height:36px">
+            <svg width="28" height="36" viewBox="6 5 17 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M 9 8 H 22 L 10 24 H 23" stroke="currentColor" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square" class="text-text dark:text-text-dark" />
+            </svg>
+          </span>
+          <span class="zyes-word text-4xl font-bold tracking-tight">yes</span>
         {/if}
       </div>
       <p class="text-text-secondary dark:text-text-secondary-dark text-sm">{t('login.subtitle')}</p>
