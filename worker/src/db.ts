@@ -13,6 +13,7 @@ interface BookmarkRow {
   icon: string | null;
   open_target: 'new' | 'self';
   display_mode: 'compact' | 'detail';
+  pinned: number;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -47,6 +48,7 @@ const mapBookmark = (r: BookmarkRow): Bookmark => ({
   icon: r.icon,
   openTarget: r.open_target,
   displayMode: r.display_mode === 'detail' ? 'detail' : 'compact',
+  pinned: r.pinned === 1,
   sortOrder: r.sort_order,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -129,6 +131,7 @@ function parseImportPayload(
       icon: r.icon === null || typeof r.icon === 'string' ? r.icon : null,
       openTarget: r.openTarget === 'self' ? 'self' : 'new',
       displayMode: r.displayMode === 'compact' || r.displayMode === 'detail' ? r.displayMode : 'compact',
+      pinned: r.pinned === true,
       sortOrder: typeof r.sortOrder === 'number' ? r.sortOrder : i,
       createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : now,
@@ -191,9 +194,9 @@ export class Db {
   async insertBookmark(b: Omit<Bookmark, 'id'>, id: string): Promise<Bookmark> {
     await this.db
       .prepare(
-        'INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, pinned, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
-      .bind(id, b.categoryId, b.title, b.url, b.description, b.icon, b.openTarget, b.displayMode, b.sortOrder, b.createdAt, b.updatedAt)
+      .bind(id, b.categoryId, b.title, b.url, b.description, b.icon, b.openTarget, b.displayMode, b.pinned === true ? 1 : 0, b.sortOrder, b.createdAt, b.updatedAt)
       .run();
     await this.recordActivity('bookmark.add', id, { categoryId: b.categoryId });
     return { ...b, id };
@@ -213,6 +216,7 @@ export class Db {
     if (patch.icon !== undefined) set('icon', patch.icon);
     if (patch.openTarget !== undefined) set('open_target', patch.openTarget);
     if (patch.displayMode !== undefined) set('display_mode', patch.displayMode);
+    if (patch.pinned !== undefined) set('pinned', patch.pinned ? 1 : 0);
     if (patch.sortOrder !== undefined) set('sort_order', patch.sortOrder);
     set('updated_at', new Date().toISOString());
     if (cols.length <= 1) return this.bookmark(id); // only updated_at changed
@@ -486,9 +490,9 @@ export class Db {
       stmts.push(
         this.db
           .prepare(
-            'INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, pinned, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
           )
-          .bind(b.id, b.categoryId, b.title, b.url, b.description, b.icon, b.openTarget, b.displayMode, b.sortOrder, b.createdAt, b.updatedAt)
+          .bind(b.id, b.categoryId, b.title, b.url, b.description, b.icon, b.openTarget, b.displayMode, b.pinned === true ? 1 : 0, b.sortOrder, b.createdAt, b.updatedAt)
       );
     }
     await this.db.batch(stmts);
@@ -567,6 +571,7 @@ export class Db {
       icon: null,
       openTarget: 'new',
       displayMode: 'compact',
+      pinned: false,
       sortOrder,
       createdAt: b.addDate ? new Date(b.addDate * 1000).toISOString() : now(),
       updatedAt: b.addDate ? new Date(b.addDate * 1000).toISOString() : now(),
@@ -605,8 +610,8 @@ export class Db {
         const bm = toBookmark(b, '', ui);
         stmts.push(
           this.db
-            .prepare('INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .bind(bm.id, bm.categoryId, bm.title, bm.url, bm.description, bm.icon, bm.openTarget, bm.displayMode, bm.sortOrder, bm.createdAt, bm.updatedAt)
+            .prepare('INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, pinned, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(bm.id, bm.categoryId, bm.title, bm.url, bm.description, bm.icon, bm.openTarget, bm.displayMode, bm.pinned === true ? 1 : 0, bm.sortOrder, bm.createdAt, bm.updatedAt)
         );
         ui++;
       });
@@ -653,8 +658,8 @@ export class Db {
         const bm = toBookmark(b, cat!.id, nextSort(cat!.id));
         stmts.push(
           this.db
-            .prepare('INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .bind(bm.id, bm.categoryId, bm.title, bm.url, bm.description, bm.icon, bm.openTarget, bm.displayMode, bm.sortOrder, bm.createdAt, bm.updatedAt)
+            .prepare('INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, pinned, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(bm.id, bm.categoryId, bm.title, bm.url, bm.description, bm.icon, bm.openTarget, bm.displayMode, bm.pinned === true ? 1 : 0, bm.sortOrder, bm.createdAt, bm.updatedAt)
         );
       });
     });
@@ -662,8 +667,8 @@ export class Db {
       const bm = toBookmark(b, '', nextSort(''));
       stmts.push(
         this.db
-          .prepare('INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .bind(bm.id, bm.categoryId, bm.title, bm.url, bm.description, bm.icon, bm.openTarget, bm.displayMode, bm.sortOrder, bm.createdAt, bm.updatedAt)
+          .prepare('INSERT INTO bookmarks (id, category_id, title, url, description, icon, open_target, display_mode, pinned, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(bm.id, bm.categoryId, bm.title, bm.url, bm.description, bm.icon, bm.openTarget, bm.displayMode, bm.pinned === true ? 1 : 0, bm.sortOrder, bm.createdAt, bm.updatedAt)
       );
     });
     if (stmts.length) await this.db.batch(stmts);

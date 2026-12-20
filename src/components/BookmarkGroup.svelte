@@ -17,6 +17,7 @@
     categories,
     cardSize = 'md',
     canDrag = true,
+    allowAdd = true,
     enterAnim = true,
     title,
     icon,
@@ -35,6 +36,7 @@
     categories: Category[];
     cardSize?: CardSize;
     canDrag?: boolean;
+    allowAdd?: boolean;       // pinned/favorites view is read-only for adding
     // Card entrance stagger. Passed down to each card; the parent grid turns
     // it off while a card-size change remounts the grid (via {#key cardSize})
     // so a settings Apply doesn't replay a slow N-card fade — without this,
@@ -73,15 +75,17 @@
     ({ xs: 'w-4 h-4', sm: 'w-5 h-5', md: 'w-6 h-6', lg: 'w-8 h-8' } as const)[cardSize] ?? 'w-6 h-6'
   );
 
-  // Right-click menu: open / edit / delete. Per-card display mode is set in
-  // the edit bookmark modal (not a quick-toggle here) — per the user's call to
-  // treat it as a card attribute edited via the form, committed on "update".
-  const contextItems: ContextMenuItem[] = [
-    { type: 'item', key: 'open', label: t('grid.open') },
-    { type: 'separator' },
-    { type: 'item', key: 'edit', label: t('grid.edit') },
-    { type: 'item', key: 'delete', label: t('grid.delete'), danger: true },
-  ];
+  // Right-click menu: open / pin / edit / delete. Per-card display mode is
+  // set in the edit bookmark modal; pinning is a quick-toggle here.
+  function contextItemsFor(bookmark: Bookmark): ContextMenuItem[] {
+    return [
+      { type: 'item', key: 'open', label: t('grid.open') },
+      { type: 'item', key: bookmark.pinned === true ? 'unpin' : 'pin', label: t(bookmark.pinned === true ? 'grid.unpin' : 'grid.pin') },
+      { type: 'separator' },
+      { type: 'item', key: 'edit', label: t('grid.edit') },
+      { type: 'item', key: 'delete', label: t('grid.delete'), danger: true },
+    ];
+  }
 
   // Hide the collapsible (uncategorized) group when it has no cards.
   let visible = $derived(!collapsible || bookmarks.length > 0);
@@ -126,6 +130,10 @@
       reportClick(target.id, 'menu');
       onclicked?.(target.id);
       window.open(target.url, target.openTarget === 'self' ? '_self' : '_blank', 'noopener,noreferrer');
+    }
+    else if (key === 'pin' || key === 'unpin') {
+      const pinned = key === 'pin';
+      onupdate(target.id, { pinned }).catch((err) => console.error('Pin failed:', err));
     }
     else if (key === 'edit') editingBookmark = target;
     else if (key === 'delete') deletingBookmark = target;
@@ -183,6 +191,7 @@
           />
         {/each}
 
+        {#if allowAdd}
         <button
           onclick={() => (showAddModal = true)}
           class="col-span-1 flex flex-col aspect-square rounded-2xl border border-dashed border-border/80 dark:border-border-dark/80 bg-surface/30 dark:bg-surface-dark/30 text-text-secondary/60 dark:text-text-secondary-dark/60 hover:border-text/30 dark:hover:border-text-dark/30 hover:text-text dark:hover:text-text-dark hover:bg-surface dark:hover:bg-surface-dark hover:scale-[1.02] transition-all duration-200 cursor-pointer group/add"
@@ -198,6 +207,7 @@
             <span class="font-medium line-clamp-1 break-all leading-tight text-xs">{t('grid.addCard')}</span>
           </div>
         </button>
+        {/if}
       </div>
   </div>
 {/if}
@@ -245,7 +255,7 @@
   <ContextMenu
     x={contextMenu.x}
     y={contextMenu.y}
-    items={contextItems}
+    items={contextMenu ? contextItemsFor(contextMenu.bookmark) : []}
     onselect={handleContextSelect}
     onclose={() => (contextMenu = null)}
   />

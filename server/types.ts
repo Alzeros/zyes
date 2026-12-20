@@ -8,6 +8,9 @@ export interface Bookmark {
   icon: string | null;
   openTarget: 'new' | 'self';
   displayMode: 'compact' | 'detail';
+  // Pinned bookmarks appear in the favorites view / pinned section. Optional on
+  // the wire/backups so old snapshots without the field still import cleanly.
+  pinned?: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

@@ -75,6 +75,8 @@ function migrateData(data: AppData): AppData {
     if (b.displayMode !== 'compact' && b.displayMode !== 'detail') {
       b.displayMode = 'compact';
     }
+    // Pinned field (favorites view) added after initial schema: old files default false.
+    if (typeof b.pinned !== 'boolean') b.pinned = false;
   }
   if (!data.settings) {
     data.settings = { allViewMode: 'detail' };
@@ -110,6 +112,7 @@ export function addBookmark(input: Omit<Bookmark, 'id' | 'createdAt' | 'updatedA
   const now = new Date().toISOString();
   const bookmark: Bookmark = {
     ...input,
+    pinned: input.pinned === true,
     id: nanoid(10),
     createdAt: now,
     updatedAt: now,
@@ -642,6 +645,7 @@ function parseImport(raw: unknown): { categories: Category[]; bookmarks: Bookmar
       icon: r.icon === null || typeof r.icon === 'string' ? r.icon : null,
       openTarget: r.openTarget === 'self' ? 'self' : 'new',
       displayMode: r.displayMode === 'compact' || r.displayMode === 'detail' ? r.displayMode : 'compact',
+      pinned: r.pinned === true,
       sortOrder: typeof r.sortOrder === 'number' ? r.sortOrder : i,
       createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : now,
@@ -761,6 +765,7 @@ export function importHtmlData(
     icon: null,
     openTarget: 'new',
     displayMode: 'compact',
+    pinned: false,
     sortOrder,
     createdAt: safeDate(b.addDate),
     updatedAt: safeDate(b.addDate),

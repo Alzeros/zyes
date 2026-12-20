@@ -35,7 +35,7 @@ export interface Migration {
 
 // The schema version the CURRENT code expects. Bump this when appending a
 // migration. Stored in meta.schema_version after a successful run.
-export const TARGET_SCHEMA_VERSION = 7;
+export const TARGET_SCHEMA_VERSION = 8;
 
 // D1 EXEC gotcha: `db.exec(sql)` only accepts statements delimited by newlines
 // and chokes on multi-line single statements (it splits on \n and tries each
@@ -302,6 +302,29 @@ export const MIGRATIONS: Migration[] = [
         `CREATE INDEX IF NOT EXISTS idx_activity_events_at ON activity_events(created_at)`,
       ];
       for (const s of stmts) results.push(await safeExec(db, s));
+      const failed = results.filter((r) => !r.ok);
+      return {
+        ok: failed.length === 0,
+        error: failed.length ? failed.map((r) => r.error).join('; ') : undefined,
+      };
+    },
+  },
+  {
+    v: 8,
+    desc: 'pinned flag on bookmarks for favorites / pinned section',
+    run: async (db) => {
+      const results: { ok: boolean; error?: string }[] = [];
+      try {
+        const hasPinned = await columnExists(db, 'bookmarks', 'pinned');
+        if (!hasPinned) {
+          results.push(await safeExec(db, 'ALTER TABLE bookmarks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0'));
+        } else {
+          results.push({ ok: true });
+        }
+      } catch (e) {
+        results.push({ ok: false, error: String(e) });
+      }
+      results.push(await safeExec(db, 'CREATE INDEX IF NOT EXISTS idx_bookmarks_pinned ON bookmarks(pinned)'));
       const failed = results.filter((r) => !r.ok);
       return {
         ok: failed.length === 0,

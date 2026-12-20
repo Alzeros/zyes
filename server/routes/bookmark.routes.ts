@@ -45,6 +45,9 @@ export async function bookmarkRoutes(fastify: FastifyInstance): Promise<void> {
     if (body.description !== undefined && typeof body.description !== 'string') {
       return reply.status(400).send({ ok: false, error: 'Invalid description', code: 'BAD_REQUEST' });
     }
+    if (body.pinned !== undefined && typeof body.pinned !== 'boolean') {
+      return reply.status(400).send({ ok: false, error: 'Invalid pinned', code: 'BAD_REQUEST' });
+    }
     if (body.icon !== undefined && body.icon !== null && typeof body.icon !== 'string') {
       return reply.status(400).send({ ok: false, error: 'Invalid icon', code: 'BAD_REQUEST' });
     }
@@ -56,6 +59,7 @@ export async function bookmarkRoutes(fastify: FastifyInstance): Promise<void> {
       title,
       url,
       description: typeof body.description === 'string' ? body.description.trim() : '',
+      pinned: body.pinned === true,
       icon: typeof body.icon === 'string' && body.icon ? body.icon : null,
       openTarget: body.openTarget === 'self' ? 'self' : 'new',
       displayMode: body.displayMode === 'detail' ? 'detail' : 'compact',
@@ -68,7 +72,7 @@ export async function bookmarkRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.put('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const patch: Partial<Pick<Bookmark, 'categoryId' | 'title' | 'url' | 'description' | 'icon' | 'openTarget' | 'displayMode' | 'sortOrder'>> = {};
+    const patch: Partial<Pick<Bookmark, 'categoryId' | 'title' | 'url' | 'description' | 'icon' | 'openTarget' | 'displayMode' | 'pinned' | 'sortOrder'>> = {};
 
     if (body.categoryId !== undefined) {
       if (typeof body.categoryId !== 'string') {
@@ -99,6 +103,12 @@ export async function bookmarkRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.status(400).send({ ok: false, error: 'Invalid icon', code: 'BAD_REQUEST' });
       }
       patch.icon = body.icon;
+    }
+    if (body.pinned !== undefined) {
+      if (typeof body.pinned !== 'boolean') {
+        return reply.status(400).send({ ok: false, error: 'Invalid pinned', code: 'BAD_REQUEST' });
+      }
+      patch.pinned = body.pinned;
     }
     if (body.displayMode !== undefined) {
       if (body.displayMode !== 'compact' && body.displayMode !== 'detail') {

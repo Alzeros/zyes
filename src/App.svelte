@@ -4,12 +4,14 @@
   import { api, dayKey, reportClick } from './lib/api';
   import { API_BASE } from './lib/base';
   import { getLang, toggleLang } from './lib/i18n';
+  import { isValidUrl } from './lib/utils';
   import type { Bookmark, Category, ClickStatRow, SearchEngine, StatsEvents, ViewSettings } from './lib/types';
   import LoginScreen from './components/LoginScreen.svelte';
   import Header from './components/Header.svelte';
   import CategorySidebar from './components/CategorySidebar.svelte';
   import BookmarkGrid from './components/BookmarkGrid.svelte';
   import BookmarkPalette from './components/BookmarkPalette.svelte';
+  import BookmarkModal from './components/BookmarkModal.svelte';
 
   let authenticated = $state(isAuthenticated());
   let loading = $state(isAuthenticated());
@@ -19,7 +21,10 @@
   let searchEngines = $state<SearchEngine[]>([]);
   let activeCategoryId = $state<string>('all');
   let paletteOpen = $state(false);
+  let sharePrefill = $state<{ title: string; url: string } | null>(null);
   const SETTINGS_STORAGE_KEY = 'zyes_view_settings';
+  const SHARE_STORAGE_KEY = 'zyes_pending_share';
+  const PINNED_ID = '__pinned__';
   function loadStoredSettings(): ViewSettings {
     const fallback: ViewSettings = {
       allViewMode: 'detail',
@@ -41,6 +46,68 @@
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(s));
     } catch {}
   }
+
+  // ── Share-to-zyes / bookmarklet quick add ───────────────────────────────
+  // PWA Share Target and the bookmarklet both navigate to the SPA with a URL
+  // (and optional title). Remember the payload so it survives the login screen.
+  function normalizeShare(rawUrl: string | null, rawTitle: string | null, rawText: string | null) {
+    let url = (rawUrl || '').trim();
+    let title = (rawTitle || '').trim();
+    const text = (rawText || '').trim();
+    if (!url && isValidUrl(text)) url = text;
+    if (!title && !isValidUrl(text)) title = text;
+    if (!url && isValidUrl(title)) {
+      url = title;
+      title = '';
+    }
+    if (!isValidUrl(url)) return null;
+    return { title: title || new URL(url).hostname, url };
+  }
+
+  function rememberShare(prefill: { title: string; url: string }) {
+    sharePrefill = prefill;
+    try {
+      sessionStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(prefill));
+    } catch {}
+  }
+
+  function clearShare() {
+    sharePrefill = null;
+    try {
+      sessionStorage.removeItem(SHARE_STORAGE_KEY);
+    } catch {}
+  }
+
+  function restoreShare() {
+    if (sharePrefill) return;
+    try {
+      const raw = sessionStorage.getItem(SHARE_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { title?: unknown; url?: unknown };
+      if (typeof parsed.url === 'string' && isValidUrl(parsed.url)) {
+        sharePrefill = {
+          url: parsed.url,
+          title: typeof parsed.title === 'string' ? parsed.title : new URL(parsed.url).hostname,
+        };
+      }
+    } catch {}
+  }
+
+  function consumeShareFromLocation() {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const isShareRoute = window.location.pathname.replace(/\/$/, '') === '/share';
+    const rawUrl = params.get('url') || params.get('add');
+    if (!isShareRoute && !rawUrl) return;
+    const prefill = normalizeShare(rawUrl, params.get('title'), params.get('text'));
+    if (prefill) rememberShare(prefill);
+    ['url', 'add', 'title', 'text'].forEach((k) => params.delete(k));
+    const cleanPath = isShareRoute ? '/' : window.location.pathname;
+    const qs = params.toString();
+    history.replaceState(null, '', cleanPath + (qs ? '?' + qs : '') + window.location.hash);
+  }
+
+  consumeShareFromLocation();
   let viewSettings = $state<ViewSettings>(loadStoredSettings());
   let didInitialFetch = $state(false);
 
@@ -252,12 +319,14 @@
   let filteredBookmarks = $derived(
     activeCategoryId === 'all'
       ? bookmarks
-      : bookmarks.filter((b) => b.categoryId === activeCategoryId)
+      : activeCategoryId === PINNED_ID
+        ? bookmarks.filter((b) => b.pinned === true)
+        : bookmarks.filter((b) => b.categoryId === activeCategoryId)
   );
 
-  // The currently-selected category object (null for "all").
+  // The currently-selected category object (null for "all" / pinned).
   let activeCategory = $derived(
-    activeCategoryId === 'all'
+    activeCategoryId === 'all' || activeCategoryId === PINNED_ID
       ? null
       : categories.find((c) => c.id === activeCategoryId) ?? null
   );
@@ -316,7 +385,10 @@
   }
 
   let categoryCounts = $derived(() => {
-    const counts: Record<string, number> = { all: bookmarks.length };
+    const counts: Record<string, number> = {
+      all: bookmarks.length,
+      [PINNED_ID]: bookmarks.filter((b) => b.pinned === true).length,
+    };
     for (const b of bookmarks) {
       counts[b.categoryId] = (counts[b.categoryId] || 0) + 1;
     }
@@ -354,6 +426,7 @@
     // concurrent fetchData() on first login.
     didInitialFetch = true;
     await fetchData();
+    restoreShare();
   }
 
   function handleLogout() {
@@ -365,6 +438,7 @@
     searchEngines = [];
     activeCategoryId = 'all';
     paletteOpen = false;
+    clearShare();
     viewSettings = { allViewMode: 'detail', cardSize: 'md', siteName: 'zyes', siteLogo: '', defaultEngine: 'google', clickBadge: true, searchHistory: true };
     clickRows = [];
     statsEvents = { clicks: [], searches: [], activities: [] };
@@ -693,6 +767,19 @@
         {activeCategoryId}
         onopen={handlePaletteOpen}
         onclose={() => (paletteOpen = false)}
+      />
+    {/if}
+    {#if sharePrefill}
+      <BookmarkModal
+        {lang}
+        {categories}
+        initialTitle={sharePrefill.title}
+        initialUrl={sharePrefill.url}
+        onclose={clearShare}
+        onsave={async (data) => {
+          await handleBookmarkAdd(data);
+          clearShare();
+        }}
       />
     {/if}
   </div>

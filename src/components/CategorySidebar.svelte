@@ -133,6 +133,19 @@
       <span class="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full {activeCategoryId === 'all' ? 'bg-bg dark:bg-bg-dark text-text dark:text-text-dark' : 'bg-bg dark:bg-bg-dark text-text-secondary dark:text-text-secondary-dark'}">{counts.all || 0}</span>
     </button>
 
+    <button
+      onclick={() => selectCategory('__pinned__')}
+      class="cat-row w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer {activeCategoryId === '__pinned__' ? 'cat-on' : 'text-text-secondary dark:text-text-secondary-dark hover:bg-surface/60 dark:hover:bg-surface-dark/60 hover:text-text dark:hover:text-text-dark'}"
+    >
+      <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 {activeCategoryId === '__pinned__' ? 'bg-text text-bg dark:bg-text-dark dark:text-bg-dark shadow-2xs' : 'bg-bg dark:bg-bg-dark text-amber-500 dark:text-amber-400'}">
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l2.9 6 6.6.9-4.8 4.7 1.1 6.6L12 18l-5.8 3.2 1.1-6.6L2.5 9.9 9.1 9z" />
+        </svg>
+      </span>
+      <span class="flex-1 text-left truncate">{t('sidebar.pinned')}</span>
+      <span class="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full {activeCategoryId === '__pinned__' ? 'bg-bg dark:bg-bg-dark text-text dark:text-text-dark' : 'bg-bg dark:bg-bg-dark text-text-secondary dark:text-text-secondary-dark'}">{counts.__pinned__ || 0}</span>
+    </button>
+
     <div
       use:dndzone={dndConfig}
       onconsider={handleDndConsider}
@@ -200,6 +213,14 @@
     >
       {t('sidebar.all')}
       <span class="opacity-80 tabular-nums font-mono">{counts.all || 0}</span>
+    </button>
+    <button
+      onclick={() => selectCategory('__pinned__')}
+      class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap {activeCategoryId === '__pinned__' ? 'bg-text text-bg dark:bg-text-dark dark:text-bg-dark shadow-xs' : 'bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'}"
+    >
+      <span class="inline-flex items-center text-sm leading-none text-amber-500 dark:text-amber-400">★</span>
+      {t('sidebar.pinned')}
+      <span class="opacity-80 tabular-nums font-mono">{counts.__pinned__ || 0}</span>
     </button>
     {#each items as cat (cat.id)}
       <button

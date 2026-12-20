@@ -58,7 +58,7 @@ npm run build && npm start
 `wrangler deploy` 只部署代码，**不会执行 D1 迁移**——这会让「新代码 + 旧表结构」不同步，写入失败。为此 Worker 在**每次冷启动的第一个请求**自动运行 `ensureSchema`：按 `meta.schema_version` 版本号把 D1 补齐到代码期望的状态，补完才放行到业务路由。
 
 - fork 者点 Deploy 按钮 / Sync 更新后重新部署 → 首次请求自动建表、补列，**零配置、零 secret、零 CI**。
-- `migrations/*.sql` 仍保留给想用 `wrangler d1 migrations apply` 的高级用户，但不再是部署依赖。SQL 链已与运行时 v1–v7 对齐且全部幂等（`0003` 为历史占位，不再重复加列），两套机制只会有一套实际生效。
+- `migrations/*.sql` 仍保留给想用 `wrangler d1 migrations apply` 的高级用户，但不再是部署依赖。运行时自愈覆盖 v1–v8（v8 给 `bookmarks` 加 `pinned` 列）；SQL 链中的 `0003`、`0006` 是历史占位，避免与运行时自愈重复加列，两套机制只需依赖运行时即可。
 - `/api/init` 端点保留为手动「立即迁移 + 查看结果」的诊断入口（**需登录**，避免外部触发数据库操作/探测内部版本）：`POST /api/init` 强制重跑一遍，`GET /api/init` 查当前版本。迁移失败后不再被 isolate 永久缓存，下一次请求或 `POST /api/init` 会自动重试。
 
 以后改 schema：在 `worker/src/migrations.ts` 的 `MIGRATIONS` 数组**末尾追加**一项 `{ v, run }` 并把 `TARGET_SCHEMA_VERSION` bump——只追加不修改（老库可能正停在那个版本）。
@@ -99,6 +99,7 @@ npm run cf-typecheck           # 仅类型检查 worker/
 前端自带 Web App Manifest + Service Worker,两套后端形态都生效:手机浏览器打开站点 → 菜单里选「添加到主屏幕 / 安装应用」,即可像原生 App 一样全屏使用。
 
 - Service Worker 只缓存应用外壳:HTML 导航走 network-first(发版后下次打开即最新),构建产物 hash 文件走 cache-first。
+- 安装后可使用系统分享菜单的「分享到 zyes」快速添加当前页面；桌面端可在「关于」里复制书签小工具，点一下即可把当前页预填进添加表单。
 - `/api` 请求永不经过 SW 缓存;离线时界面能打开,书签数据加载仍需网络。
 - 图标源在 `scripts/icons/*.svg`,改动后按文件内注释用 sharp-cli 重新生成 `src/public/` 下的 PNG。
 

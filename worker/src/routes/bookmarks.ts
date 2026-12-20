@@ -50,6 +50,9 @@ export function bookmarkRoutes(): Hono<{ Bindings: Env }> {
     if (body.description !== undefined && typeof body.description !== 'string') {
       return c.json({ ok: false, error: 'Invalid description', code: 'BAD_REQUEST' }, 400);
     }
+    if (body.pinned !== undefined && typeof body.pinned !== 'boolean') {
+      return c.json({ ok: false, error: 'Invalid pinned', code: 'BAD_REQUEST' }, 400);
+    }
     if (body.icon !== undefined && body.icon !== null && typeof body.icon !== 'string') {
       return c.json({ ok: false, error: 'Invalid icon', code: 'BAD_REQUEST' }, 400);
     }
@@ -63,6 +66,7 @@ export function bookmarkRoutes(): Hono<{ Bindings: Env }> {
         title,
         url,
         description: typeof body.description === 'string' ? body.description.trim() : '',
+        pinned: body.pinned === true,
         icon: typeof body.icon === 'string' && body.icon ? body.icon : null,
         openTarget: body.openTarget === 'self' ? 'self' : 'new',
         displayMode: body.displayMode === 'detail' ? 'detail' : 'compact',
@@ -132,6 +136,12 @@ export function bookmarkRoutes(): Hono<{ Bindings: Env }> {
         return c.json({ ok: false, error: 'Invalid icon', code: 'BAD_REQUEST' }, 400);
       }
       patch.icon = body.icon;
+    }
+    if (body.pinned !== undefined) {
+      if (typeof body.pinned !== 'boolean') {
+        return c.json({ ok: false, error: 'Invalid pinned', code: 'BAD_REQUEST' }, 400);
+      }
+      patch.pinned = body.pinned;
     }
     // Reject unknown enum values rather than hitting a DB CHECK constraint (500).
     if (body.displayMode !== undefined) {

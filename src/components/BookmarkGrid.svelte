@@ -50,9 +50,12 @@
       ? '⌘K'
       : 'Ctrl K';
 
-  // The "All" view renders a group per category plus a trailing "Uncategorized" group.
-  // A single selected category renders just one group.
+  // The "All" view renders a pinned group (if any) plus a group per category
+  // and a trailing "Uncategorized" group. A single selected category renders
+  // just one group; the favorites view renders one non-draggable pinned group.
+  const PINNED_ID = '__pinned__';
   let isAll = $derived(activeCategoryId === 'all');
+  let isPinnedView = $derived(activeCategoryId === PINNED_ID);
 
   // ── Card entrance stagger control ─────────────────────────────────────────
   // Cards fade/rise in on mount (see .card-enter in app.css). But
@@ -91,40 +94,60 @@
   // cards could appear out of their dragged position.
   const bySort = (a: Bookmark, b: Bookmark) => a.sortOrder - b.sortOrder;
   let groups = $derived<{ title: string; icon: string; categoryId: string; items: Bookmark[]; collapsible: boolean }[]>(
-    isAll
-      ? [
-          ...[...categories]
-            .sort((a, b) => a.sortOrder - b.sortOrder)
-            .map((c) => ({
-              title: c.name,
-              icon: c.icon,
-              categoryId: c.id,
-              items: bookmarks.filter((b) => b.categoryId === c.id).sort(bySort),
+    isPinnedView
+      ? [{
+          title: t('sidebar.pinned'),
+          icon: 'lucide:star',
+          categoryId: PINNED_ID,
+          items: [...bookmarks].sort(bySort),
+          collapsible: false,
+        }]
+      : isAll
+        ? [
+            ...(() => {
+              const pinned = bookmarks.filter((b) => b.pinned === true).sort(bySort);
+              return pinned.length
+                ? [{
+                    title: t('sidebar.pinned'),
+                    icon: 'lucide:star',
+                    categoryId: PINNED_ID,
+                    items: pinned,
+                    collapsible: false,
+                  }]
+                : [];
+            })(),
+            ...[...categories]
+              .sort((a, b) => a.sortOrder - b.sortOrder)
+              .map((c) => ({
+                title: c.name,
+                icon: c.icon,
+                categoryId: c.id,
+                items: bookmarks.filter((b) => b.categoryId === c.id && b.pinned !== true).sort(bySort),
+                collapsible: false,
+              })),
+            {
+              title: t('grid.uncategorized'),
+              icon: 'openmoji:card-index-dividers',
+              categoryId: '',
+              items: bookmarks.filter((b) => b.categoryId === '' && b.pinned !== true).sort(bySort),
+              collapsible: true, // hidden when empty
+            },
+          ]
+        : [
+            {
+              title: (() => {
+                const c = categories.find((x) => x.id === activeCategoryId);
+                return c ? c.name : t('grid.uncategorized');
+              })(),
+              icon: (() => {
+                const c = categories.find((x) => x.id === activeCategoryId);
+                return c ? c.icon : 'openmoji:card-index-dividers';
+              })(),
+              categoryId: activeCategoryId,
+              items: [...bookmarks].sort(bySort), // App already filtered for a single category
               collapsible: false,
-            })),
-          {
-            title: t('grid.uncategorized'),
-            icon: 'openmoji:card-index-dividers',
-            categoryId: '',
-            items: bookmarks.filter((b) => b.categoryId === '').sort(bySort),
-            collapsible: true, // hidden when empty
-          },
-        ]
-      : [
-          {
-            title: (() => {
-              const c = categories.find((x) => x.id === activeCategoryId);
-              return c ? c.name : t('grid.uncategorized');
-            })(),
-            icon: (() => {
-              const c = categories.find((x) => x.id === activeCategoryId);
-              return c ? c.icon : 'openmoji:card-index-dividers';
-            })(),
-            categoryId: activeCategoryId,
-            items: [...bookmarks].sort(bySort), // App already filtered for a single category
-            collapsible: false,
-          },
-        ]
+            },
+          ]
   );
 </script>
 
@@ -201,7 +224,8 @@
       bookmarks={g.items}
       {categories}
       {cardSize}
-      canDrag={editMode}
+      canDrag={editMode && g.categoryId !== PINNED_ID}
+      allowAdd={g.categoryId !== PINNED_ID}
       enterAnim={!animateOff}
       title={g.title}
       icon={g.icon}
@@ -222,7 +246,7 @@
   <BookmarkModal
     {lang}
     {categories}
-    defaultCategoryId={isAll ? '' : activeCategoryId}
+    defaultCategoryId={isAll || isPinnedView ? '' : activeCategoryId}
     onclose={() => (showEmptyAddModal = false)}
     onsave={async (data) => {
       await onadd(data);

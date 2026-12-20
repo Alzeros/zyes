@@ -18,6 +18,19 @@
 
   void lang;
 
+  let copied = $state<'idle' | 'ok' | 'err'>('idle');
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const bookmarklet = `javascript:(()=>{const u=encodeURIComponent(location.href);const t=encodeURIComponent(document.title);location.href='${origin}/?add='+u+'&title='+t})();`;
+
+  async function copyBookmarklet() {
+    try {
+      await navigator.clipboard.writeText(bookmarklet);
+      copied = 'ok';
+    } catch {
+      copied = 'err';
+    }
+  }
+
   // Custom logo replaces the whole brand block (Z mark + "Zyes" wordmark),
   // matching Header/LoginScreen's "replace the whole group" behaviour.
   let logoSrc = $derived(parseIcon(siteLogo));
@@ -73,6 +86,18 @@
     <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-bg/80 dark:bg-bg-dark/80 border border-border/80 dark:border-border-dark/80 mb-6 shadow-2xs">
       <span class="text-xs text-text-secondary dark:text-text-secondary-dark font-medium">{t('about.version')}</span>
       <span class="text-xs font-semibold text-text/80 dark:text-text-dark/80 font-mono">v{APP_VERSION}</span>
+    </div>
+
+    <div class="mb-6 text-left rounded-2xl border border-border/80 dark:border-border-dark/80 bg-bg/50 dark:bg-bg-dark/50 p-3.5">
+      <p class="text-xs font-semibold text-text dark:text-text-dark mb-1">{t('about.quickAdd')}</p>
+      <p class="text-[11px] leading-relaxed text-text-secondary dark:text-text-secondary-dark mb-2.5">{t('about.quickAddHint')}</p>
+      <button
+        type="button"
+        onclick={copyBookmarklet}
+        class="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 text-text dark:text-text-dark hover:border-text/30 dark:hover:border-text-dark/30 transition-all cursor-pointer"
+      >
+        {copied === 'ok' ? t('about.copied') : copied === 'err' ? t('about.copyFailed') : t('about.copyBookmarklet')}
+      </button>
     </div>
 
     <div class="flex justify-center">

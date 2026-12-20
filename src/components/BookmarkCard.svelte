@@ -129,6 +129,18 @@
       </span>
     {/if}
 
+    {#if bookmark.pinned === true}
+      <span
+        class="absolute bottom-1.5 left-1.5 z-10 w-4 h-4 flex items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 pointer-events-none shadow-2xs"
+        title={t('sidebar.pinned')}
+        aria-label={t('sidebar.pinned')}
+      >
+        <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l2.9 6 6.6.9-4.8 4.7 1.1 6.6L12 18l-5.8 3.2 1.1-6.6L2.5 9.9 9.1 9z" />
+        </svg>
+      </span>
+    {/if}
+
     <!-- Full-title hover tooltip bubble -->
     <div class="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 z-30 opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-150 ease-out whitespace-nowrap">
       <div class="px-2.5 py-1 rounded-xl bg-surface/95 dark:bg-surface-dark/95 backdrop-blur-2xl border border-border/90 dark:border-border-dark/90 shadow-xl text-xs font-semibold text-text dark:text-text-dark max-w-[220px] truncate text-center">

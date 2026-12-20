@@ -11,6 +11,8 @@
     categories,
     bookmark,
     defaultCategoryId = '',
+    initialTitle = '',
+    initialUrl = '',
     onclose,
     onsave,
   }: {
@@ -18,12 +20,14 @@
     categories: Category[];
     bookmark?: Bookmark;
     defaultCategoryId?: string;
+    initialTitle?: string;
+    initialUrl?: string;
     onclose: () => void;
     onsave: (data: Omit<Bookmark, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   } = $props();
 
-  let title = $state(bookmark?.title || '');
-  let url = $state(bookmark?.url || '');
+  let title = $state(bookmark?.title || initialTitle);
+  let url = $state(bookmark?.url || initialUrl);
   // Preserve empty string (uncategorized) on edit; default to provided default (group)
   // or first category only when adding with no group context.
   let categoryId = $state(
@@ -36,6 +40,7 @@
   // existing value. Only committed on "update" (unlike the old right-click toggle
   // which flipped immediately).
   let displayMode = $state<'compact' | 'detail'>(bookmark?.displayMode === 'detail' ? 'detail' : 'compact');
+  let pinned = $state(bookmark?.pinned === true);
   let saving = $state(false);
   let urlError = $state('');
   let pickerOpen = $state(false);
@@ -70,6 +75,7 @@
         openTarget,
         // Commit the edited display mode on update; new cards default compact.
         displayMode,
+        pinned,
         sortOrder: bookmark?.sortOrder ?? 0,
       });
     } catch (err) {
@@ -223,6 +229,22 @@
             </button>
           </div>
         </div>
+      </div>
+
+      <div class="flex items-center gap-3 p-3.5 rounded-2xl border border-border/80 dark:border-border-dark/80 bg-bg/60 dark:bg-bg-dark/60">
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-medium text-text dark:text-text-dark">{t('modal.pinned')}</p>
+          <p class="text-xs text-text-secondary dark:text-text-secondary-dark mt-0.5">{t('modal.pinnedHint')}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={pinned}
+          onclick={() => (pinned = !pinned)}
+          class="relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer {pinned ? 'bg-text dark:bg-text-dark shadow-xs' : 'bg-border dark:bg-border-dark'}"
+        >
+          <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-bg dark:bg-bg-dark shadow-md transition-transform {pinned ? 'translate-x-5' : ''}"></span>
+        </button>
       </div>
 
       <div>
