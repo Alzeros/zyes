@@ -22,6 +22,10 @@
   let activeCategoryId = $state<string>('all');
   let paletteOpen = $state(false);
   let sharePrefill = $state<{ title: string; url: string } | null>(null);
+  const shortcutLabel =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? '⌘K'
+      : 'Ctrl K';
   const SETTINGS_STORAGE_KEY = 'zyes_view_settings';
   const SHARE_STORAGE_KEY = 'zyes_pending_share';
   const PINNED_ID = '__pinned__';
@@ -733,33 +737,76 @@
         ondelete={handleCategoryDelete}
         onreorder={handleCategoryReorder}
       />
-      <main class="flex-1 overflow-y-scroll p-4 md:p-6 lg:p-8 thin-scroll [scrollbar-gutter:stable]">
-        {#if loading}
-          <div class="flex items-center justify-center h-64">
-            <div class="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin"></div>
-          </div>
-        {:else}
-          <BookmarkGrid
-            {lang}
-            bookmarks={filteredBookmarks}
-            {categories}
-            {activeCategoryId}
-            {cardSize}
-            editMode={cardEditMode}
-            hasPendingChanges
-            onopenfilter={() => (paletteOpen = true)}
-            clickToday={badgeToday}
-            clickTotal={badgeTotal}
-            onenterEdit={enterCardEdit}
-            onexitEdit={exitCardEdit}
-            onapplyEdits={applyCardEdits}
-            onadd={handleBookmarkAdd}
-            onupdate={handleBookmarkUpdate}
-            ondelete={handleBookmarkDelete}
-            onreconcile={stageReorder}
-            onclicked={handleCardClick}
-          />
-        {/if}
+      <main class="flex-1 min-h-0 flex flex-col">
+        <!-- Toolbar stays outside the scrolling bookmark list so search/edit are always reachable. -->
+        <div class="flex items-center justify-between gap-2 px-4 pt-4 pb-3 md:px-6 lg:px-8 shrink-0 z-10 bg-bg/90 dark:bg-bg-dark/90 backdrop-blur-sm border-b border-border/60 dark:border-border-dark/60">
+          <button
+            type="button"
+            onclick={() => (paletteOpen = true)}
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark hover:text-primary hover:border-primary/40 shadow-2xs transition-all cursor-pointer"
+            title={t('palette.trigger')}
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <span>{t('palette.trigger')}</span>
+            <kbd class="hidden sm:inline-flex items-center rounded-md border border-border/80 dark:border-border-dark/80 bg-bg dark:bg-bg-dark px-1.5 py-0.5 text-[10px] font-mono">{shortcutLabel}</kbd>
+          </button>
+          {#if cardEditMode}
+            <div class="inline-flex items-center gap-1.5 p-1 rounded-full bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 shadow-xs">
+              <button
+                type="button"
+                onclick={exitCardEdit}
+                class="px-3 py-1 rounded-full text-xs font-medium text-text-secondary dark:text-text-secondary-dark hover:bg-bg dark:hover:bg-bg-dark transition-all cursor-pointer"
+              >
+                {t('grid.editCancel')}
+              </button>
+              <button
+                type="button"
+                onclick={applyCardEdits}
+                disabled={!hasPendingChanges}
+                class="px-3.5 py-1 rounded-full text-xs font-medium bg-primary hover:bg-primary-hover text-white shadow-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {t('grid.editApply')}
+              </button>
+            </div>
+          {:else}
+            <button
+              type="button"
+              onclick={enterCardEdit}
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-surface dark:bg-surface-dark border border-border/80 dark:border-border-dark/80 text-text-secondary dark:text-text-secondary-dark hover:text-primary hover:border-primary/40 shadow-2xs transition-all cursor-pointer"
+              title={t('grid.editEnter')}
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 012-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              {t('grid.editEnter')}
+            </button>
+          {/if}
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-scroll px-4 pb-4 pt-3 md:px-6 lg:px-8 thin-scroll [scrollbar-gutter:stable]">
+          {#if loading}
+            <div class="flex items-center justify-center h-64">
+              <div class="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin"></div>
+            </div>
+          {:else}
+            <BookmarkGrid
+              {lang}
+              bookmarks={filteredBookmarks}
+              {categories}
+              {activeCategoryId}
+              {cardSize}
+              editMode={cardEditMode}
+              clickToday={badgeToday}
+              clickTotal={badgeTotal}
+              onadd={handleBookmarkAdd}
+              onupdate={handleBookmarkUpdate}
+              ondelete={handleBookmarkDelete}
+              onreconcile={stageReorder}
+              onclicked={handleCardClick}
+            />
+          {/if}
+        </div>
       </main>
     </div>
     {#if paletteOpen}

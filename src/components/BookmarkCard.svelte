@@ -122,7 +122,7 @@
     <!-- Today-clicks badge: Frosted Glass Micro-Pill with smooth Hover Reveal -->
     {#if interactive && clickToday > 0}
       <span
-        class="absolute top-1.5 right-1.5 z-10 min-w-5 h-4.5 px-1.5 flex items-center justify-center rounded-full bg-surface/90 dark:bg-surface-dark/90 backdrop-blur-md border border-border/90 dark:border-border-dark/90 text-[10px] font-mono font-semibold text-text/80 dark:text-text-dark/80 pointer-events-none shadow-2xs opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 ease-out"
+        class="absolute top-1.5 {bookmark.pinned === true ? 'right-8' : 'right-1.5'} z-10 min-w-5 h-4.5 px-1.5 flex items-center justify-center rounded-full bg-surface/90 dark:bg-surface-dark/90 backdrop-blur-md border border-border/90 dark:border-border-dark/90 text-[10px] font-mono font-semibold text-text/80 dark:text-text-dark/80 pointer-events-none shadow-2xs opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 ease-out"
         title={t('stats.badge', { today: String(clickToday), total: String(clickTotal) })}
       >
         {clickToday > 99 ? '99+' : clickToday}
@@ -131,7 +131,7 @@
 
     {#if bookmark.pinned === true}
       <span
-        class="absolute bottom-1.5 left-1.5 z-10 w-4 h-4 flex items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 pointer-events-none shadow-2xs"
+        class="absolute top-1.5 right-1.5 z-10 w-4 h-4 flex items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 pointer-events-none shadow-2xs"
         title={t('sidebar.pinned')}
         aria-label={t('sidebar.pinned')}
       >
@@ -193,10 +193,21 @@
     </div>
     {#if interactive && clickToday > 0}
       <span
-        class="absolute top-2 right-2 z-10 min-w-5 h-4.5 px-1.5 flex items-center justify-center rounded-full bg-surface/90 dark:bg-surface-dark/90 backdrop-blur-md border border-border/90 dark:border-border-dark/90 text-[10px] font-mono font-semibold text-text/80 dark:text-text-dark/80 pointer-events-none shadow-2xs opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 ease-out"
+        class="absolute top-2 {bookmark.pinned === true ? 'right-9' : 'right-2'} z-10 min-w-5 h-4.5 px-1.5 flex items-center justify-center rounded-full bg-surface/90 dark:bg-surface-dark/90 backdrop-blur-md border border-border/90 dark:border-border-dark/90 text-[10px] font-mono font-semibold text-text/80 dark:text-text-dark/80 pointer-events-none shadow-2xs opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 ease-out"
         title={t('stats.badge', { today: String(clickToday), total: String(clickTotal) })}
       >
         {clickToday > 99 ? '99+' : clickToday}
+      </span>
+    {/if}
+    {#if bookmark.pinned === true}
+      <span
+        class="absolute top-2 right-2 z-10 w-4 h-4 flex items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 pointer-events-none shadow-2xs"
+        title={t('sidebar.pinned')}
+        aria-label={t('sidebar.pinned')}
+      >
+        <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l2.9 6 6.6.9-4.8 4.7 1.1 6.6L12 18l-5.8 3.2 1.1-6.6L2.5 9.9 9.1 9z" />
+        </svg>
       </span>
     {/if}
     <div class="flex items-start gap-3 mb-1.5">
