@@ -8,7 +8,7 @@
   "background_color": "#f4f6f8",
   "theme_color": "#f4f6f8",
   "share_target": {
-    "action": "/share",
+    "action": "/",
     "method": "GET",
     "params": {
       "title": "title",

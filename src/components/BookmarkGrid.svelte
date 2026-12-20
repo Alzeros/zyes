@@ -85,7 +85,9 @@
     return () => clearTimeout(timer);
   });
 
-  // Groups for the "All" view: each known category (in its sortOrder), then uncategorized.
+  // Groups for the "All" view: a pinned shortcut group (duplicates from real
+  // categories), then each known category (in its sortOrder) with all its
+  // bookmarks, then uncategorized. Pinned is a quick-access layer, not a move.
   // `icon` carries the raw category icon (emoji / iconify name / image URL); the header
   // renders it via CategoryIcon so iconify glyphs work, not just literal emojis.
   // Each group's items are sorted by sortOrder so the displayed order tracks the
@@ -93,7 +95,7 @@
   // edit-mode reorder) wouldn't re-sort the already-rendered array, and detail
   // cards could appear out of their dragged position.
   const bySort = (a: Bookmark, b: Bookmark) => a.sortOrder - b.sortOrder;
-  let groups = $derived<{ title: string; icon: string; categoryId: string; items: Bookmark[]; collapsible: boolean }[]>(
+  let groups = $derived<{ title: string; icon: string; categoryId: string; items: Bookmark[]; collapsible: boolean; shortcut: boolean }[]>(
     isPinnedView
       ? [{
           title: t('sidebar.pinned'),
@@ -101,6 +103,7 @@
           categoryId: PINNED_ID,
           items: [...bookmarks].sort(bySort),
           collapsible: false,
+          shortcut: true,
         }]
       : isAll
         ? [
@@ -113,6 +116,7 @@
                     categoryId: PINNED_ID,
                     items: pinned,
                     collapsible: false,
+                    shortcut: true,
                   }]
                 : [];
             })(),
@@ -122,15 +126,17 @@
                 title: c.name,
                 icon: c.icon,
                 categoryId: c.id,
-                items: bookmarks.filter((b) => b.categoryId === c.id && b.pinned !== true).sort(bySort),
+                items: bookmarks.filter((b) => b.categoryId === c.id).sort(bySort),
                 collapsible: false,
+                shortcut: false,
               })),
             {
               title: t('grid.uncategorized'),
               icon: 'openmoji:card-index-dividers',
               categoryId: '',
-              items: bookmarks.filter((b) => b.categoryId === '' && b.pinned !== true).sort(bySort),
+              items: bookmarks.filter((b) => b.categoryId === '').sort(bySort),
               collapsible: true, // hidden when empty
+              shortcut: false,
             },
           ]
         : [
@@ -146,6 +152,7 @@
               categoryId: activeCategoryId,
               items: [...bookmarks].sort(bySort), // App already filtered for a single category
               collapsible: false,
+              shortcut: false,
             },
           ]
   );
@@ -226,6 +233,7 @@
       {cardSize}
       canDrag={editMode && g.categoryId !== PINNED_ID}
       allowAdd={g.categoryId !== PINNED_ID}
+      shortcut={g.shortcut}
       enterAnim={!animateOff}
       title={g.title}
       icon={g.icon}

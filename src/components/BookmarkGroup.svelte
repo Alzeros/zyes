@@ -18,6 +18,7 @@
     cardSize = 'md',
     canDrag = true,
     allowAdd = true,
+    shortcut = false,
     enterAnim = true,
     title,
     icon,
@@ -37,6 +38,7 @@
     cardSize?: CardSize;
     canDrag?: boolean;
     allowAdd?: boolean;       // pinned/favorites view is read-only for adding
+    shortcut?: boolean;       // pinned group is a fast-access duplicate
     // Card entrance stagger. Passed down to each card; the parent grid turns
     // it off while a card-size change remounts the grid (via {#key cardSize})
     // so a settings Apply doesn't replay a slow N-card fade — without this,
@@ -165,6 +167,9 @@
           <CategoryIcon icon={icon} />
         </span>
         <span>{title}</span>
+        {#if shortcut}
+          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">{t('grid.shortcut')}</span>
+        {/if}
         <span class="text-xs font-normal text-text-secondary/70 dark:text-text-secondary-dark/70 font-mono">({items.length})</span>
       </h2>
     </div>

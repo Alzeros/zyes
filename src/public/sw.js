@@ -19,7 +19,7 @@
 // other cache and claims open clients, so a new SW applies without a manual
 // "close all tabs" dance.
 
-const CACHE = 'zyes-shell-v2';
+const CACHE = 'zyes-shell-v3';
 
 self.addEventListener('install', (event) => {
   // Pre-cache the shell so the first offline open after install works.

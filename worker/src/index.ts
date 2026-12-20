@@ -95,6 +95,17 @@ app.route('/api/data', dataRoutes());
 app.route('/api/stats', statsRoutes());
 
 // SPA fallback: any non-/api path serves the built client via the assets binding.
-app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+// Workers Assets returns a raw 404 for unknown paths (e.g. an installed PWA's
+// old "/share" share-target action), so fall back to index.html for HTML
+// navigations while keeping missing static files as real 404s.
+app.get('*', async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  if (res.status !== 404) return res;
+  const isShareRoute = c.req.path === '/share';
+  const wantsHtml = (c.req.header('accept') || '').includes('text/html');
+  if (!isShareRoute && !wantsHtml) return res;
+  const rootUrl = new URL('/', c.req.url);
+  return c.env.ASSETS.fetch(new Request(rootUrl.toString(), c.req.raw));
+});
 
 export default app;

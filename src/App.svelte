@@ -98,8 +98,10 @@
     const params = new URLSearchParams(window.location.search);
     const isShareRoute = window.location.pathname.replace(/\/$/, '') === '/share';
     const rawUrl = params.get('url') || params.get('add');
-    if (!isShareRoute && !rawUrl) return;
-    const prefill = normalizeShare(rawUrl, params.get('title'), params.get('text'));
+    const rawTitle = params.get('title');
+    const rawText = params.get('text');
+    if (!isShareRoute && !rawUrl && !rawTitle && !rawText) return;
+    const prefill = normalizeShare(rawUrl, rawTitle, rawText);
     if (prefill) rememberShare(prefill);
     ['url', 'add', 'title', 'text'].forEach((k) => params.delete(k));
     const cleanPath = isShareRoute ? '/' : window.location.pathname;

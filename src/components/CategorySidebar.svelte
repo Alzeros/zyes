@@ -146,6 +146,8 @@
       <span class="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full {activeCategoryId === '__pinned__' ? 'bg-bg dark:bg-bg-dark text-text dark:text-text-dark' : 'bg-bg dark:bg-bg-dark text-text-secondary dark:text-text-secondary-dark'}">{counts.__pinned__ || 0}</span>
     </button>
 
+    <div class="mx-1 mb-2 mt-1 h-px bg-border/70 dark:bg-border-dark/70"></div>
+
     <div
       use:dndzone={dndConfig}
       onconsider={handleDndConsider}
